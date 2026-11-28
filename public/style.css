@@ -36,7 +36,9 @@ body {
 #stage,
 #gl-canvas,
 #fourier-canvas,
-#collatz-canvas {
+#collatz-canvas,
+#bh-canvas,
+#mw-canvas {
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -45,12 +47,16 @@ body {
 }
 
 #gl-canvas,
-#collatz-canvas {
+#collatz-canvas,
+#bh-canvas,
+#mw-canvas {
   cursor: grab;
 }
 
 #gl-canvas:active,
-#collatz-canvas:active {
+#collatz-canvas:active,
+#bh-canvas:active,
+#mw-canvas:active {
   cursor: grabbing;
 }
 
@@ -213,6 +219,37 @@ body.zen-mode .zen-btn {
 
 body.zen-mode .zen-btn:hover {
   opacity: 1;
+}
+
+.solar-marker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: rgba(13, 15, 22, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 99px;
+  color: #d6fbff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  pointer-events: none;
+  z-index: 12;
+  transform-origin: left center;
+}
+
+.solar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+body.zen-mode .solar-marker {
+  opacity: 0;
 }
 
 /* Right Glassmorphic Floating Control Panel */

@@ -86,19 +86,59 @@ try {
         errors.push(`RENDER: Collatz screenshot looks blank/solid (${collatzShot.length} bytes)`);
     }
 
+    await page.locator('#module-pill').click({ force: true });
+    await page.locator('.module-item[data-module="blackhole"]').click({ force: true });
+    await page.waitForTimeout(800);
+
+    const bhCanvasInfo = await page.evaluate(() => {
+        const c = document.querySelector('#bh-canvas');
+        if (!c) return null;
+        const rect = c.getBoundingClientRect();
+        return { width: c.width, height: c.height, rectW: rect.width, rectH: rect.height };
+    });
+    if (!bhCanvasInfo || bhCanvasInfo.width === 0 || bhCanvasInfo.height === 0) {
+        errors.push('BLACKHOLE: Missing or zero-sized bh canvas');
+    }
+    const bhShot = await page.screenshot({ path: 'verify-blackhole.png' });
+    if (bhShot.length < 25000) {
+        errors.push(`RENDER: Black Hole screenshot looks blank/solid (${bhShot.length} bytes)`);
+    }
+
+    await page.locator('#module-pill').click({ force: true });
+    await page.locator('.module-item[data-module="milkyway"]').click({ force: true });
+    await page.waitForTimeout(800);
+
+    const mwCanvasInfo = await page.evaluate(() => {
+        const c = document.querySelector('#mw-canvas');
+        if (!c) return null;
+        const rect = c.getBoundingClientRect();
+        return { width: c.width, height: c.height, rectW: rect.width, rectH: rect.height };
+    });
+    if (!mwCanvasInfo || mwCanvasInfo.width === 0 || mwCanvasInfo.height === 0) {
+        errors.push('MILKYWAY: Missing or zero-sized mw canvas');
+    }
+    const mwShot = await page.screenshot({ path: 'verify-milkyway.png' });
+    if (mwShot.length < 25000) {
+        errors.push(`RENDER: Milky Way screenshot looks blank/solid (${mwShot.length} bytes)`);
+    }
+
     console.log('Canvas:', JSON.stringify(canvasInfo));
     console.log('Screenshot bytes:', shot.length);
     console.log('Fourier canvas:', JSON.stringify(fourierCanvasInfo));
     console.log('Fourier screenshot bytes:', fourierShot.length);
     console.log('Collatz canvas:', JSON.stringify(collatzCanvasInfo));
     console.log('Collatz screenshot bytes:', collatzShot.length);
+    console.log('Black Hole canvas:', JSON.stringify(bhCanvasInfo));
+    console.log('Black Hole screenshot bytes:', bhShot.length);
+    console.log('Milky Way canvas:', JSON.stringify(mwCanvasInfo));
+    console.log('Milky Way screenshot bytes:', mwShot.length);
     console.log('UI updated after click:', beforeText !== afterText);
 
     if (errors.length > 0) {
         console.error('FAILED:\n' + errors.join('\n'));
         process.exitCode = 1;
     } else {
-        console.log('PASSED: Zero errors and all 3 modules rendered.');
+        console.log('PASSED: Zero errors and all 5 modules rendered.');
     }
 } finally {
     await browser.close();

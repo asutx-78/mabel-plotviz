@@ -1,10 +1,14 @@
 import { createMandelbrotModule } from './modules/mandelbrot.js';
 import { createFourierModule } from './modules/fourier.js';
 import { createCollatzModule } from './modules/collatz.js';
+import { createBlackHoleModule } from './modules/blackhole.js';
+import { createMilkyWayModule } from './modules/milkyway.js';
 
 const glCanvas = document.getElementById('gl-canvas');
 const fourierCanvas = document.getElementById('fourier-canvas');
 const collatzCanvas = document.getElementById('collatz-canvas');
+const bhCanvas = document.getElementById('bh-canvas');
+const mwCanvas = document.getElementById('mw-canvas');
 const panel = document.getElementById('control-panel');
 const panelTitle = document.getElementById('panel-title');
 const panelBody = document.getElementById('panel-body');
@@ -25,6 +29,8 @@ const registry = [
   { id: 'mandelbrot', name: 'Mandelbrot', mod: createMandelbrotModule({ canvas: glCanvas, panelBody, hud }) },
   { id: 'fourier', name: 'Fourier Epicycles', mod: createFourierModule({ canvas: fourierCanvas, panelBody, hud }) },
   { id: 'collatz', name: 'Collatz Conjecture', mod: createCollatzModule({ canvas: collatzCanvas, panelBody, hud }) },
+  { id: 'blackhole', name: 'Black Hole', mod: createBlackHoleModule({ canvas: bhCanvas, panelBody, hud }) },
+  { id: 'milkyway', name: 'Milky Way', mod: createMilkyWayModule({ canvas: mwCanvas, panelBody, hud }) },
 ];
 
 let activeEntry = null;

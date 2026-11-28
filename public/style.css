@@ -74,53 +74,145 @@ body {
   display: none !important;
 }
 
-/* Top-Left Module Switcher Dock */
-.module-dock {
+/* Top-Left Real-Name Module Selector & Zen Mode */
+.module-bar {
   position: fixed;
   top: 18px;
   left: 18px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
+  gap: 6px;
+  z-index: 30;
+}
+
+.module-pill,
+.zen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
   background: var(--glass);
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  z-index: 25;
+  transition: all 0.18s ease;
 }
 
-.dock-btn {
-  padding: 6px 13px;
+.zen-btn {
+  padding: 0 10px;
+  color: var(--muted);
+}
+
+.module-pill:hover,
+.zen-btn:hover {
+  border-color: var(--border-strong);
+  background: rgba(20, 23, 33, 0.85);
+  color: var(--text);
+}
+
+.pill-kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.pill-caret {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.module-menu {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  width: 260px;
+  padding: 8px;
+  background: rgba(13, 15, 22, 0.92);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+
+.module-search {
+  width: 100%;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+
+.module-search:focus {
+  border-color: var(--accent);
+}
+
+.module-list {
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.module-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: all 0.14s ease;
 }
 
-.dock-btn:hover:not(:disabled) {
-  color: var(--text);
+.module-item:hover,
+.module-item.highlighted {
   background: var(--glass-hover);
+  color: var(--text);
 }
 
-.dock-btn.active {
+.module-item.active {
   color: var(--accent);
   background: var(--accent-soft);
-  border-color: rgba(232, 184, 75, 0.4);
+  border-color: rgba(232, 184, 75, 0.35);
 }
 
-.dock-btn.dock-add {
-  padding: 6px 10px;
-  font-family: var(--font-mono);
-  opacity: 0.45;
-  cursor: default;
+body.zen-mode .glass-panel,
+body.zen-mode .hud,
+body.zen-mode .module-pill,
+body.zen-mode .module-menu {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.zen-mode .zen-btn {
+  opacity: 0.35;
+}
+
+body.zen-mode .zen-btn:hover {
+  opacity: 1;
 }
 
 /* Right Glassmorphic Floating Control Panel */
@@ -457,6 +549,139 @@ body {
 .num-input:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+.param-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.var-reset {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.var-reset:hover {
+  color: var(--accent);
+  border-color: rgba(232, 184, 75, 0.45);
+  background: var(--accent-soft);
+}
+
+.eq-var {
+  cursor: pointer;
+  border-bottom: 1px dashed rgba(232, 184, 75, 0.45);
+  border-radius: 3px;
+  padding: 0 2px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.eq-var:hover {
+  background: var(--accent-soft);
+  color: #fff;
+}
+
+.input-flash {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(232, 184, 75, 0.35);
+}
+
+.inspector-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.inspector-toggle:hover {
+  background: var(--glass-hover);
+  border-color: var(--border-strong);
+}
+
+.inspector-wrap {
+  margin-top: 8px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px;
+}
+
+.inspector-list {
+  max-height: 170px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.inspector-head,
+.inspector-row {
+  display: grid;
+  grid-template-columns: 20px 1fr 1fr 1fr 20px;
+  gap: 4px;
+  align-items: center;
+}
+
+.inspector-head {
+  font-size: 9.5px;
+  color: var(--muted);
+  text-align: center;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.inspector-row input[type="number"] {
+  width: 100%;
+  padding: 2px 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-align: right;
+}
+
+.inspector-row input[type="checkbox"] {
+  accent-color: var(--accent);
+  margin: 0 auto;
+}
+
+.inspector-del {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.inspector-del:hover {
+  color: #f87171;
 }
 
 .val-badge {

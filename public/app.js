@@ -12,36 +12,136 @@ const hud = document.getElementById('hud');
 const btnCollapse = document.getElementById('btn-collapse');
 const btnReset = document.getElementById('btn-reset');
 const btnShot = document.getElementById('btn-shot');
-const dockBtns = document.querySelectorAll('.dock-btn[data-module]');
 
-const modules = {
-  mandelbrot: createMandelbrotModule({ canvas: glCanvas, panelBody, hud }),
-  fourier: createFourierModule({ canvas: fourierCanvas, panelBody, hud }),
-  collatz: createCollatzModule({ canvas: collatzCanvas, panelBody, hud }),
-};
+const moduleBar = document.getElementById('module-bar');
+const modulePill = document.getElementById('module-pill');
+const modulePillName = document.getElementById('module-pill-name');
+const moduleMenu = document.getElementById('module-menu');
+const moduleSearch = document.getElementById('module-search');
+const moduleListEl = document.getElementById('module-list');
+const btnZen = document.getElementById('btn-zen');
 
-let activeModule = null;
+const registry = [
+  { id: 'mandelbrot', name: 'Mandelbrot', mod: createMandelbrotModule({ canvas: glCanvas, panelBody, hud }) },
+  { id: 'fourier', name: 'Fourier Epicycles', mod: createFourierModule({ canvas: fourierCanvas, panelBody, hud }) },
+  { id: 'collatz', name: 'Collatz Conjecture', mod: createCollatzModule({ canvas: collatzCanvas, panelBody, hud }) },
+];
 
-function switchModule(id) {
-  const next = modules[id];
-  if (!next || next === activeModule) return;
+let activeEntry = null;
+let menuOpen = false;
+let filtered = registry.slice();
+let highlightIdx = 0;
 
-  if (activeModule) {
-    activeModule.unmount();
-  }
+function renderModuleList() {
+  const q = moduleSearch.value.trim().toLowerCase();
+  filtered = registry.filter((item) => item.name.toLowerCase().includes(q));
+  if (highlightIdx >= filtered.length) highlightIdx = Math.max(0, filtered.length - 1);
 
-  activeModule = next;
-  panelTitle.textContent = next.title;
-  dockBtns.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.module === id);
+  moduleListEl.innerHTML = filtered
+    .map((item, idx) => {
+      const isActive = activeEntry && activeEntry.id === item.id;
+      const isHi = idx === highlightIdx;
+      return `<button class="module-item ${isActive ? 'active' : ''} ${isHi ? 'highlighted' : ''}" data-module="${item.id}">${item.name}</button>`;
+    })
+    .join('');
+
+  moduleListEl.querySelectorAll('.module-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchModule(btn.dataset.module);
+      closeMenu();
+    });
   });
-  next.mount();
 }
 
-dockBtns.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    switchModule(btn.dataset.module);
-  });
+function openMenu() {
+  menuOpen = true;
+  moduleMenu.classList.remove('hidden');
+  moduleSearch.value = '';
+  highlightIdx = Math.max(0, registry.findIndex((r) => activeEntry && r.id === activeEntry.id));
+  renderModuleList();
+  moduleSearch.focus();
+}
+
+function closeMenu() {
+  menuOpen = false;
+  moduleMenu.classList.add('hidden');
+}
+
+function switchModule(id) {
+  const entry = registry.find((r) => r.id === id);
+  if (!entry || entry === activeEntry) return;
+
+  if (activeEntry) {
+    activeEntry.mod.unmount();
+  }
+
+  activeEntry = entry;
+  panelTitle.textContent = entry.mod.title;
+  modulePillName.textContent = entry.name;
+  entry.mod.mount();
+  if (menuOpen) renderModuleList();
+}
+
+function toggleZen() {
+  document.body.classList.toggle('zen-mode');
+  if (menuOpen) closeMenu();
+}
+
+modulePill.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (menuOpen) closeMenu();
+  else openMenu();
+});
+
+btnZen.addEventListener('click', toggleZen);
+
+moduleSearch.addEventListener('input', () => {
+  highlightIdx = 0;
+  renderModuleList();
+});
+
+moduleSearch.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (filtered.length > 0) {
+      highlightIdx = (highlightIdx + 1) % filtered.length;
+      renderModuleList();
+    }
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (filtered.length > 0) {
+      highlightIdx = (highlightIdx - 1 + filtered.length) % filtered.length;
+      renderModuleList();
+    }
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (filtered[highlightIdx]) {
+      switchModule(filtered[highlightIdx].id);
+      closeMenu();
+    }
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    closeMenu();
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (menuOpen && !moduleBar.contains(e.target)) {
+    closeMenu();
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (menuOpen) closeMenu();
+    else openMenu();
+    return;
+  }
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'h' || e.key === 'H') {
+    toggleZen();
+  }
 });
 
 btnCollapse.addEventListener('click', () => {
@@ -49,11 +149,11 @@ btnCollapse.addEventListener('click', () => {
 });
 
 btnReset.addEventListener('click', () => {
-  if (activeModule) activeModule.reset();
+  if (activeEntry) activeEntry.mod.reset();
 });
 
 btnShot.addEventListener('click', () => {
-  if (activeModule) activeModule.capturePNG();
+  if (activeEntry) activeEntry.mod.capturePNG();
 });
 
 switchModule('mandelbrot');

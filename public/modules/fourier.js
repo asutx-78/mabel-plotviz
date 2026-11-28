@@ -80,7 +80,7 @@ function computeDFT(pts) {
     im /= N;
     const amp = Math.hypot(re, im);
     const phase = Math.atan2(im, re);
-    terms.push({ freq: k, re, im, amp, phase });
+    terms.push({ freq: k, re, im, amp, phase, enabled: true });
   }
   terms.sort((a, b) => b.amp - a.amp);
   return terms;
@@ -276,6 +276,7 @@ export function createFourierModule({ canvas, panelBody, hud }) {
     preset: 'pi',
     terms: [],
     harmonics: 80,
+    omega: 1.0,
     speed: 1.0,
     playing: true,
     t: 0,
@@ -289,6 +290,7 @@ export function createFourierModule({ canvas, panelBody, hud }) {
     camX: 0,
     camY: 0,
     camZoom: 1.0,
+    inspectorOpen: false,
   };
 
   let active = false;
@@ -327,6 +329,7 @@ export function createFourierModule({ canvas, panelBody, hud }) {
       els.btnPlay.textContent = 'Pause';
       els.btnPlay.classList.add('active');
     }
+    if (typeof renderInspector === 'function') renderInspector();
   }
 
   function applyPreset(key) {
@@ -417,7 +420,8 @@ export function createFourierModule({ canvas, panelBody, hud }) {
 
     for (let i = 0; i < count; i++) {
       const term = state.terms[i];
-      const angle = term.freq * state.t + term.phase;
+      if (term.enabled === false) continue;
+      const angle = term.freq * state.omega * state.t + term.phase;
       x += term.amp * Math.cos(angle);
       y += term.amp * Math.sin(angle);
       joints.push({ x, y, r: term.amp });
@@ -537,11 +541,17 @@ export function createFourierModule({ canvas, panelBody, hud }) {
     canvas.classList.toggle('panning', state.panMode);
 
     panelBody.innerHTML = `
-      <div class="equation-box">
+      <div class="equation-box" style="margin-bottom: 8px;">
         <div class="equation-label">FOURIER SERIES</div>
-        <div class="equation-math">
-          f(t) = &Sigma; c<sub>k</sub> &middot; e<sup>i &middot; k &middot; &omega; &middot; t</sup>
+        <div id="fourier-eq" class="equation-math">
+          f(t) = &Sigma; <span class="eq-var" data-target="inspector">c<sub>k</sub></span> &middot; e<sup>i &middot; <span class="eq-var" data-target="inspector">k</span> &middot; <span class="eq-var" data-target="omega">&omega;</span> &middot; t</sup>
         </div>
+      </div>
+
+      <div class="btn-row" style="margin-top: 0; margin-bottom: 14px;">
+        <button id="btn-play" class="action-btn ${state.playing ? 'active' : ''}">${state.playing ? 'Pause' : 'Play'}</button>
+        <button id="btn-restart" class="action-btn">Restart (t=0)</button>
+        <button id="btn-clear" class="action-btn">Clear</button>
       </div>
 
       <section class="section">
@@ -570,30 +580,59 @@ export function createFourierModule({ canvas, panelBody, hud }) {
         <div class="param-row">
           <div class="param-header">
             <label for="slider-harmonics">Epicycles (<code>N</code>)</label>
-            <input type="number" id="input-harmonics" class="num-input" min="1" max="${Math.max(1, state.terms.length)}" value="${state.harmonics}" />
+            <div class="param-controls">
+              <input type="number" id="input-harmonics" class="num-input" step="1" value="${state.harmonics}" />
+              <button class="var-reset hidden" data-reset="harmonics" title="Reset">&#8634;</button>
+            </div>
           </div>
           <input type="range" id="slider-harmonics" min="1" max="${Math.max(1, state.terms.length)}" step="1" value="${state.harmonics}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
-            <label for="slider-speed">Animation Speed</label>
-            <span id="val-speed" class="val-badge">${state.speed.toFixed(2)}x</span>
+            <label for="slider-omega">Angular Freq <code>&omega;</code></label>
+            <div class="param-controls">
+              <input type="number" id="input-omega" class="num-input" step="0.1" value="${state.omega}" />
+              <button class="var-reset ${state.omega === 1.0 ? 'hidden' : ''}" data-reset="omega" title="Reset to 1.0">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-speed" min="0.1" max="3.0" step="0.05" value="${state.speed}" />
+          <input type="range" id="slider-omega" min="0.1" max="5.0" step="0.05" value="${Math.min(5, Math.max(0.1, state.omega))}" />
+        </div>
+
+        <div class="param-row">
+          <div class="param-header">
+            <label for="slider-speed">Animation Speed</label>
+            <div class="param-controls">
+              <input type="number" id="input-speed" class="num-input" step="0.05" value="${state.speed}" />
+              <button class="var-reset ${state.speed === 1.0 ? 'hidden' : ''}" data-reset="speed" title="Reset to 1.0">&#8634;</button>
+            </div>
+          </div>
+          <input type="range" id="slider-speed" min="0.1" max="3.0" step="0.05" value="${Math.min(3, Math.max(0.1, state.speed))}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
             <label for="slider-fade">Trail Glow / Fade</label>
-            <span id="val-fade" class="val-badge">${state.trailFade.toFixed(2)}</span>
+            <div class="param-controls">
+              <input type="number" id="input-fade" class="num-input" step="0.05" value="${state.trailFade}" />
+              <button class="var-reset ${state.trailFade === 0.92 ? 'hidden' : ''}" data-reset="fade" title="Reset to 0.92">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-fade" min="0.15" max="1.0" step="0.05" value="${state.trailFade}" />
+          <input type="range" id="slider-fade" min="0.15" max="1.0" step="0.05" value="${Math.min(1, Math.max(0.15, state.trailFade))}" />
         </div>
+      </section>
 
-        <div class="btn-row">
-          <button id="btn-play" class="action-btn ${state.playing ? 'active' : ''}">${state.playing ? 'Pause' : 'Play'}</button>
-          <button id="btn-clear" class="action-btn">Clear</button>
+      <section class="section">
+        <button id="btn-inspector-toggle" class="inspector-toggle">
+          <span>Harmonics Inspector (<span id="inspector-count">${Math.min(state.harmonics, state.terms.length)}</span>)</span>
+          <span>${state.inspectorOpen ? '&#9652;' : '&#9662;'}</span>
+        </button>
+        <div id="inspector-wrap" class="inspector-wrap ${state.inspectorOpen ? '' : 'hidden'}">
+          <div class="inspector-head">
+            <span></span><span>k</span><span>|c|</span><span>&phi; (rad)</span><span></span>
+          </div>
+          <div id="inspector-list" class="inspector-list"></div>
+          <button id="btn-add-harmonic" class="action-btn" style="width:100%;">+ Add Harmonic</button>
         </div>
       </section>
 
@@ -665,12 +704,20 @@ export function createFourierModule({ canvas, panelBody, hud }) {
       btnModePan: document.getElementById('btn-mode-pan'),
       sliderHarmonics: document.getElementById('slider-harmonics'),
       inputHarmonics: document.getElementById('input-harmonics'),
+      sliderOmega: document.getElementById('slider-omega'),
+      inputOmega: document.getElementById('input-omega'),
       sliderSpeed: document.getElementById('slider-speed'),
-      valSpeed: document.getElementById('val-speed'),
+      inputSpeed: document.getElementById('input-speed'),
       sliderFade: document.getElementById('slider-fade'),
-      valFade: document.getElementById('val-fade'),
+      inputFade: document.getElementById('input-fade'),
       btnPlay: document.getElementById('btn-play'),
+      btnRestart: document.getElementById('btn-restart'),
       btnClear: document.getElementById('btn-clear'),
+      btnInspectorToggle: document.getElementById('btn-inspector-toggle'),
+      inspectorWrap: document.getElementById('inspector-wrap'),
+      inspectorList: document.getElementById('inspector-list'),
+      inspectorCount: document.getElementById('inspector-count'),
+      btnAddHarmonic: document.getElementById('btn-add-harmonic'),
       toggleFollow: document.getElementById('toggle-follow'),
       toggleCircles: document.getElementById('toggle-circles'),
       toggleVectors: document.getElementById('toggle-vectors'),
@@ -680,6 +727,129 @@ export function createFourierModule({ canvas, panelBody, hud }) {
       hudFreq: document.getElementById('hud-freq'),
       hudFps: document.getElementById('hud-fps'),
     };
+
+    function flashEl(el) {
+      if (!el) return;
+      el.focus();
+      if (typeof el.select === 'function') el.select();
+      el.classList.remove('input-flash');
+      void el.offsetWidth;
+      el.classList.add('input-flash');
+      setTimeout(() => el.classList.remove('input-flash'), 700);
+    }
+
+    function syncResetBtn(key, isDefault) {
+      const btn = panelBody.querySelector(`.var-reset[data-reset="${key}"]`);
+      if (btn) btn.classList.toggle('hidden', isDefault);
+    }
+
+    function renderInspector() {
+      if (!els.inspectorList) return;
+      const limit = Math.min(state.harmonics, state.terms.length, 64);
+      if (els.inspectorCount) els.inspectorCount.textContent = `${Math.min(state.harmonics, state.terms.length)}`;
+      let html = '';
+      for (let i = 0; i < limit; i++) {
+        const t = state.terms[i];
+        html += `
+          <div class="inspector-row" data-idx="${i}">
+            <input type="checkbox" class="insp-en" ${t.enabled !== false ? 'checked' : ''} />
+            <input type="number" class="insp-k" step="1" value="${t.freq}" />
+            <input type="number" class="insp-amp" step="0.5" value="${Number(t.amp.toFixed(2))}" />
+            <input type="number" class="insp-phi" step="0.05" value="${Number(t.phase.toFixed(3))}" />
+            <button class="inspector-del" title="Delete">&times;</button>
+          </div>
+        `;
+      }
+      els.inspectorList.innerHTML = html;
+    }
+
+    panelBody.querySelectorAll('.eq-var').forEach((el) => {
+      el.addEventListener('click', () => {
+        const target = el.dataset.target;
+        if (target === 'omega') {
+          flashEl(els.inputOmega);
+        } else if (target === 'inspector') {
+          state.inspectorOpen = true;
+          els.inspectorWrap.classList.remove('hidden');
+          renderInspector();
+          const firstK = els.inspectorList.querySelector('.insp-k');
+          flashEl(firstK || els.btnAddHarmonic);
+        }
+      });
+    });
+
+    els.btnInspectorToggle.addEventListener('click', () => {
+      state.inspectorOpen = !state.inspectorOpen;
+      els.inspectorWrap.classList.toggle('hidden', !state.inspectorOpen);
+      if (state.inspectorOpen) renderInspector();
+    });
+
+    els.inspectorList.addEventListener('input', (e) => {
+      const row = e.target.closest('.inspector-row');
+      if (!row) return;
+      const idx = parseInt(row.dataset.idx, 10);
+      const term = state.terms[idx];
+      if (!term) return;
+
+      if (e.target.classList.contains('insp-k')) {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) term.freq = v;
+      } else if (e.target.classList.contains('insp-amp')) {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) term.amp = Math.max(0, v);
+      } else if (e.target.classList.contains('insp-phi')) {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) term.phase = v;
+      }
+      state.trail = [];
+    });
+
+    els.inspectorList.addEventListener('change', (e) => {
+      const row = e.target.closest('.inspector-row');
+      if (!row) return;
+      const idx = parseInt(row.dataset.idx, 10);
+      const term = state.terms[idx];
+      if (!term) return;
+      if (e.target.classList.contains('insp-en')) {
+        term.enabled = e.target.checked;
+        state.trail = [];
+      }
+    });
+
+    els.inspectorList.addEventListener('click', (e) => {
+      if (!e.target.classList.contains('inspector-del')) return;
+      const row = e.target.closest('.inspector-row');
+      if (!row) return;
+      const idx = parseInt(row.dataset.idx, 10);
+      state.terms.splice(idx, 1);
+      state.harmonics = Math.min(state.harmonics, Math.max(1, state.terms.length));
+      els.sliderHarmonics.max = Math.max(1, state.terms.length);
+      els.sliderHarmonics.value = state.harmonics;
+      els.inputHarmonics.value = state.harmonics;
+      state.trail = [];
+      renderInspector();
+    });
+
+    els.btnAddHarmonic.addEventListener('click', () => {
+      const nextFreq = state.terms.length === 0 ? 1 : state.terms.length % 2 === 1 ? -(Math.ceil(state.terms.length / 2)) : Math.ceil(state.terms.length / 2) + 1;
+      state.terms.push({
+        freq: nextFreq,
+        amp: state.terms.length === 0 ? 120 : 40,
+        phase: 0,
+        re: 40,
+        im: 0,
+        enabled: true,
+      });
+      state.harmonics = state.terms.length;
+      els.sliderHarmonics.max = state.terms.length;
+      els.sliderHarmonics.value = state.harmonics;
+      els.inputHarmonics.value = state.harmonics;
+      state.trail = [];
+      state.playing = true;
+      els.btnPlay.textContent = 'Pause';
+      els.btnPlay.classList.add('active');
+      renderInspector();
+    });
 
     els.presetBtns.forEach((btn) => {
       btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
@@ -733,39 +903,113 @@ export function createFourierModule({ canvas, panelBody, hud }) {
       state.harmonics = parseInt(els.sliderHarmonics.value, 10);
       els.inputHarmonics.value = state.harmonics;
       state.trail = [];
+      if (state.inspectorOpen) renderInspector();
     });
 
     els.inputHarmonics.addEventListener('input', () => {
       const v = parseInt(els.inputHarmonics.value, 10);
+      if (Number.isFinite(v) && v >= 1) {
+        state.harmonics = v;
+        els.sliderHarmonics.value = Math.min(Number(els.sliderHarmonics.max) || v, v);
+        state.trail = [];
+        if (state.inspectorOpen) renderInspector();
+      }
+    });
+
+    els.sliderOmega.addEventListener('input', () => {
+      state.omega = parseFloat(els.sliderOmega.value);
+      els.inputOmega.value = state.omega;
+      syncResetBtn('omega', Math.abs(state.omega - 1.0) < 1e-6);
+      state.trail = [];
+    });
+
+    els.inputOmega.addEventListener('input', () => {
+      const v = parseFloat(els.inputOmega.value);
       if (Number.isFinite(v)) {
-        state.harmonics = Math.max(1, Math.min(state.terms.length || 1, v));
-        els.sliderHarmonics.value = state.harmonics;
+        state.omega = v;
+        els.sliderOmega.value = Math.min(5, Math.max(0.1, v));
+        syncResetBtn('omega', Math.abs(state.omega - 1.0) < 1e-6);
         state.trail = [];
       }
     });
 
     els.sliderSpeed.addEventListener('input', () => {
       state.speed = parseFloat(els.sliderSpeed.value);
-      els.valSpeed.textContent = `${state.speed.toFixed(2)}x`;
+      els.inputSpeed.value = state.speed;
+      syncResetBtn('speed', Math.abs(state.speed - 1.0) < 1e-6);
+    });
+
+    els.inputSpeed.addEventListener('input', () => {
+      const v = parseFloat(els.inputSpeed.value);
+      if (Number.isFinite(v)) {
+        state.speed = v;
+        els.sliderSpeed.value = Math.min(3, Math.max(0.1, v));
+        syncResetBtn('speed', Math.abs(state.speed - 1.0) < 1e-6);
+      }
     });
 
     els.sliderFade.addEventListener('input', () => {
       state.trailFade = parseFloat(els.sliderFade.value);
-      els.valFade.textContent = state.trailFade.toFixed(2);
+      els.inputFade.value = state.trailFade;
+      syncResetBtn('fade', Math.abs(state.trailFade - 0.92) < 1e-6);
     });
 
-    els.btnPlay.addEventListener('click', () => {
+    els.inputFade.addEventListener('input', () => {
+      const v = parseFloat(els.inputFade.value);
+      if (Number.isFinite(v) && v > 0) {
+        state.trailFade = Math.min(5, Math.max(0.05, v));
+        els.sliderFade.value = Math.min(1, Math.max(0.15, state.trailFade));
+        syncResetBtn('fade', Math.abs(state.trailFade - 0.92) < 1e-6);
+      }
+    });
+
+    panelBody.querySelectorAll('.var-reset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.reset;
+        if (key === 'omega') {
+          state.omega = 1.0;
+          els.inputOmega.value = 1.0;
+          els.sliderOmega.value = 1.0;
+          syncResetBtn('omega', true);
+          state.trail = [];
+        } else if (key === 'speed') {
+          state.speed = 1.0;
+          els.inputSpeed.value = 1.0;
+          els.sliderSpeed.value = 1.0;
+          syncResetBtn('speed', true);
+        } else if (key === 'fade') {
+          state.trailFade = 0.92;
+          els.inputFade.value = 0.92;
+          els.sliderFade.value = 0.92;
+          syncResetBtn('fade', true);
+        }
+      });
+    });
+
+    function togglePlay() {
       state.playing = !state.playing;
       els.btnPlay.textContent = state.playing ? 'Pause' : 'Play';
       els.btnPlay.classList.toggle('active', state.playing);
+    }
+
+    els.btnPlay.addEventListener('click', togglePlay);
+
+    els.btnRestart.addEventListener('click', () => {
+      state.t = 0;
+      state.trail = [];
+      state.playing = true;
+      els.btnPlay.textContent = 'Pause';
+      els.btnPlay.classList.add('active');
     });
 
     els.btnClear.addEventListener('click', () => {
       state.terms = [];
       state.trail = [];
       state.t = 0;
+      state.harmonics = 1;
       state.preset = '';
       els.presetBtns.forEach((b) => b.classList.remove('active'));
+      if (state.inspectorOpen) renderInspector();
     });
 
     els.toggleFollow.addEventListener('change', () => {
@@ -858,6 +1102,10 @@ export function createFourierModule({ canvas, panelBody, hud }) {
     addListener(window, 'keydown', (e) => {
       if (e.target.tagName === 'INPUT') return;
       if (e.key === 'r' || e.key === 'R') reset();
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      }
     });
 
     addListener(window, 'resize', handleResize);

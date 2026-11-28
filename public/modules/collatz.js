@@ -240,6 +240,15 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
 
   let els = {};
   let cleanupFns = [];
+  let rebuildTimer = null;
+
+  function scheduleRebuild(delay = 180) {
+    if (rebuildTimer) clearTimeout(rebuildTimer);
+    rebuildTimer = setTimeout(() => {
+      rebuildTimer = null;
+      rebuildData();
+    }, delay);
+  }
 
   function rebuildData() {
     if (state.mode === 'coral') {
@@ -248,6 +257,10 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
       hailData = computeHailstone(state.startInput, state.a, state.b, state.d);
       state.animProgress = 0;
       state.animatingHail = true;
+      if (els.btnHailPlay) {
+        els.btnHailPlay.textContent = 'Pause';
+        els.btnHailPlay.classList.add('active');
+      }
     } else {
       cloudData = computeStoppingCloud(state.cloudCount, state.a, state.b, state.d);
     }
@@ -284,8 +297,21 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
 
   function updateEquationDisplay() {
     if (!els.eqDisplay) return;
-    const bSign = state.b >= 0 ? `+ ${state.b}` : `- ${Math.abs(state.b)}`;
-    els.eqDisplay.innerHTML = `n &rarr; n/${state.d} (even), ${state.a}n ${bSign} (odd)`;
+    const bSign = state.b >= 0 ? `+ <span class="eq-var" data-target="b">${state.b}</span>` : `- <span class="eq-var" data-target="b">${Math.abs(state.b)}</span>`;
+    els.eqDisplay.innerHTML = `n &rarr; n/<span class="eq-var" data-target="d">${state.d}</span> (even), <span class="eq-var" data-target="a">${state.a}</span>n ${bSign} (odd)`;
+    els.eqDisplay.querySelectorAll('.eq-var').forEach((el) => {
+      el.addEventListener('click', () => {
+        const map = { a: els.inputA, b: els.inputB, d: els.inputD };
+        const target = map[el.dataset.target];
+        if (!target) return;
+        target.focus();
+        if (typeof target.select === 'function') target.select();
+        target.classList.remove('input-flash');
+        void target.offsetWidth;
+        target.classList.add('input-flash');
+        setTimeout(() => target.classList.remove('input-flash'), 700);
+      });
+    });
   }
 
   function updateHUD(fps) {
@@ -356,7 +382,13 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
   function renderHailstone(pal, w, h, dpr, dt) {
     if (state.animatingHail) {
       state.animProgress = Math.min(1, state.animProgress + dt * 0.85);
-      if (state.animProgress >= 1) state.animatingHail = false;
+      if (state.animProgress >= 1) {
+        state.animatingHail = false;
+        if (els.btnHailPlay) {
+          els.btnHailPlay.textContent = 'Play';
+          els.btnHailPlay.classList.remove('active');
+        }
+      }
     }
 
     const vals = hailData.values;
@@ -562,41 +594,60 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
         <div class="param-row">
           <div class="param-header">
             <label for="slider-col-paths">Path Count</label>
-            <span id="val-col-paths" class="val-badge">${state.pathCount}</span>
+            <div class="param-controls">
+              <input type="number" id="input-col-paths" class="num-input" step="200" value="${state.pathCount}" />
+              <button class="var-reset ${state.pathCount === 2000 ? 'hidden' : ''}" data-reset="paths" title="Reset to 2000">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-col-paths" min="200" max="20000" step="200" value="${state.pathCount}" />
+          <input type="range" id="slider-col-paths" min="200" max="20000" step="200" value="${Math.min(20000, Math.max(200, state.pathCount))}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
             <label for="slider-col-even">Even Turn <code>+&theta;</code></label>
-            <span id="val-col-even" class="val-badge">${state.thetaEven.toFixed(1)}&deg;</span>
+            <div class="param-controls">
+              <input type="number" id="input-col-even" class="num-input" step="0.5" value="${state.thetaEven}" />
+              <button class="var-reset ${state.thetaEven === 8.5 ? 'hidden' : ''}" data-reset="even" title="Reset to 8.5">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-col-even" min="0" max="45" step="0.5" value="${state.thetaEven}" />
+          <input type="range" id="slider-col-even" min="0" max="45" step="0.5" value="${Math.min(45, Math.max(0, state.thetaEven))}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
             <label for="slider-col-odd">Odd Turn <code>-&theta;</code></label>
-            <span id="val-col-odd" class="val-badge">${state.thetaOdd.toFixed(1)}&deg;</span>
+            <div class="param-controls">
+              <input type="number" id="input-col-odd" class="num-input" step="0.5" value="${state.thetaOdd}" />
+              <button class="var-reset ${state.thetaOdd === 16.0 ? 'hidden' : ''}" data-reset="odd" title="Reset to 16.0">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-col-odd" min="0" max="45" step="0.5" value="${state.thetaOdd}" />
+          <input type="range" id="slider-col-odd" min="0" max="45" step="0.5" value="${Math.min(45, Math.max(0, state.thetaOdd))}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
             <label for="slider-col-len">Branch Length</label>
-            <span id="val-col-len" class="val-badge">${state.branchLen}</span>
+            <div class="param-controls">
+              <input type="number" id="input-col-len" class="num-input" step="0.5" value="${state.branchLen}" />
+              <button class="var-reset ${state.branchLen === 11 ? 'hidden' : ''}" data-reset="len" title="Reset to 11">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-col-len" min="3" max="24" step="0.5" value="${state.branchLen}" />
+          <input type="range" id="slider-col-len" min="3" max="24" step="0.5" value="${Math.min(24, Math.max(3, state.branchLen))}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
             <label for="slider-col-op">Line Opacity</label>
-            <span id="val-col-op" class="val-badge">${state.opacity.toFixed(2)}</span>
+            <div class="param-controls">
+              <input type="number" id="input-col-op" class="num-input" step="0.01" value="${state.opacity}" />
+              <button class="var-reset ${state.opacity === 0.14 ? 'hidden' : ''}" data-reset="op" title="Reset to 0.14">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-col-op" min="0.03" max="0.6" step="0.01" value="${state.opacity}" />
+          <input type="range" id="slider-col-op" min="0.03" max="0.6" step="0.01" value="${Math.min(0.6, Math.max(0.03, state.opacity))}" />
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-col-regen-coral" class="action-btn">Regenerate</button>
         </div>
       </section>
 
@@ -606,14 +657,18 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
           <div class="param-header">
             <label for="input-col-start">Start Integer</label>
           </div>
-          <input type="text" id="input-col-start" class="num-input" style="width:100%;text-align:left;padding:5px 8px;" value="${state.startInput}" />
+          <div style="display:flex;gap:6px;">
+            <input type="text" id="input-col-start" class="num-input" style="flex:1;width:auto;text-align:left;padding:5px 8px;" value="${state.startInput}" />
+            <button id="btn-col-run" class="action-btn active" style="flex:0 0 auto;padding:5px 12px;">Run</button>
+          </div>
         </div>
         <label class="toggle-row">
           <input type="checkbox" id="toggle-col-log" ${state.logScale ? 'checked' : ''} />
           <span>Logarithmic Y-Axis (log₁₀)</span>
         </label>
         <div class="btn-row">
-          <button id="btn-col-replay" class="action-btn">Replay Climb</button>
+          <button id="btn-col-hail-play" class="action-btn ${state.animatingHail ? 'active' : ''}">${state.animatingHail ? 'Pause' : 'Play'}</button>
+          <button id="btn-col-replay" class="action-btn">Replay</button>
         </div>
       </section>
 
@@ -622,9 +677,15 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
         <div class="param-row">
           <div class="param-header">
             <label for="slider-col-cloud">Integers (<code>1..N</code>)</label>
-            <span id="val-col-cloud" class="val-badge">${state.cloudCount}</span>
+            <div class="param-controls">
+              <input type="number" id="input-col-cloud" class="num-input" step="500" value="${state.cloudCount}" />
+              <button class="var-reset ${state.cloudCount === 8000 ? 'hidden' : ''}" data-reset="cloud" title="Reset to 8000">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-col-cloud" min="500" max="20000" step="500" value="${state.cloudCount}" />
+          <input type="range" id="slider-col-cloud" min="500" max="20000" step="500" value="${Math.min(20000, Math.max(500, state.cloudCount))}" />
+        </div>
+        <div class="btn-row">
+          <button id="btn-col-regen-cloud" class="action-btn">Regenerate</button>
         </div>
       </section>
 
@@ -692,20 +753,24 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
       hailControls: document.getElementById('hail-controls'),
       cloudControls: document.getElementById('cloud-controls'),
       sliderPaths: document.getElementById('slider-col-paths'),
-      valPaths: document.getElementById('val-col-paths'),
+      inputPaths: document.getElementById('input-col-paths'),
       sliderEven: document.getElementById('slider-col-even'),
-      valEven: document.getElementById('val-col-even'),
+      inputEven: document.getElementById('input-col-even'),
       sliderOdd: document.getElementById('slider-col-odd'),
-      valOdd: document.getElementById('val-col-odd'),
+      inputOdd: document.getElementById('input-col-odd'),
       sliderLen: document.getElementById('slider-col-len'),
-      valLen: document.getElementById('val-col-len'),
+      inputLen: document.getElementById('input-col-len'),
       sliderOp: document.getElementById('slider-col-op'),
-      valOp: document.getElementById('val-col-op'),
+      inputOp: document.getElementById('input-col-op'),
+      btnRegenCoral: document.getElementById('btn-col-regen-coral'),
       inputStart: document.getElementById('input-col-start'),
+      btnRun: document.getElementById('btn-col-run'),
       toggleLog: document.getElementById('toggle-col-log'),
+      btnHailPlay: document.getElementById('btn-col-hail-play'),
       btnReplay: document.getElementById('btn-col-replay'),
       sliderCloud: document.getElementById('slider-col-cloud'),
-      valCloud: document.getElementById('val-col-cloud'),
+      inputCloud: document.getElementById('input-col-cloud'),
+      btnRegenCloud: document.getElementById('btn-col-regen-cloud'),
       paletteBtns: panelBody.querySelectorAll('.palette-btn'),
       presetBtns: panelBody.querySelectorAll('[data-cpreset]'),
       hudMode: document.getElementById('hud-col-mode'),
@@ -734,58 +799,194 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
       if (Number.isFinite(b)) state.b = b;
       if (Number.isFinite(d) && d >= 2) state.d = d;
       updateEquationDisplay();
-      rebuildData();
+      scheduleRebuild(180);
     };
     els.inputA.addEventListener('input', onRuleChange);
     els.inputB.addEventListener('input', onRuleChange);
     els.inputD.addEventListener('input', onRuleChange);
 
+    function syncResetBtn(key, isDefault) {
+      const btn = panelBody.querySelector(`.var-reset[data-reset="${key}"]`);
+      if (btn) btn.classList.toggle('hidden', isDefault);
+    }
+
     els.sliderPaths.addEventListener('input', () => {
       state.pathCount = parseInt(els.sliderPaths.value, 10);
-      els.valPaths.textContent = state.pathCount;
-      coralPaths = computeCoralPaths(state.pathCount, state.a, state.b, state.d);
-      updateHUD(currentFps);
+      els.inputPaths.value = state.pathCount;
+      syncResetBtn('paths', state.pathCount === 2000);
+      scheduleRebuild(180);
+    });
+
+    els.inputPaths.addEventListener('input', () => {
+      const v = parseInt(els.inputPaths.value, 10);
+      if (Number.isFinite(v) && v >= 1) {
+        state.pathCount = v;
+        els.sliderPaths.value = Math.min(20000, Math.max(200, v));
+        syncResetBtn('paths', state.pathCount === 2000);
+        scheduleRebuild(180);
+      }
+    });
+
+    els.btnRegenCoral.addEventListener('click', () => {
+      if (rebuildTimer) clearTimeout(rebuildTimer);
+      rebuildData();
     });
 
     els.sliderEven.addEventListener('input', () => {
       state.thetaEven = parseFloat(els.sliderEven.value);
-      els.valEven.innerHTML = `${state.thetaEven.toFixed(1)}&deg;`;
+      els.inputEven.value = state.thetaEven;
+      syncResetBtn('even', Math.abs(state.thetaEven - 8.5) < 1e-6);
+    });
+
+    els.inputEven.addEventListener('input', () => {
+      const v = parseFloat(els.inputEven.value);
+      if (Number.isFinite(v)) {
+        state.thetaEven = v;
+        els.sliderEven.value = Math.min(45, Math.max(0, v));
+        syncResetBtn('even', Math.abs(state.thetaEven - 8.5) < 1e-6);
+      }
     });
 
     els.sliderOdd.addEventListener('input', () => {
       state.thetaOdd = parseFloat(els.sliderOdd.value);
-      els.valOdd.innerHTML = `${state.thetaOdd.toFixed(1)}&deg;`;
+      els.inputOdd.value = state.thetaOdd;
+      syncResetBtn('odd', Math.abs(state.thetaOdd - 16.0) < 1e-6);
+    });
+
+    els.inputOdd.addEventListener('input', () => {
+      const v = parseFloat(els.inputOdd.value);
+      if (Number.isFinite(v)) {
+        state.thetaOdd = v;
+        els.sliderOdd.value = Math.min(45, Math.max(0, v));
+        syncResetBtn('odd', Math.abs(state.thetaOdd - 16.0) < 1e-6);
+      }
     });
 
     els.sliderLen.addEventListener('input', () => {
       state.branchLen = parseFloat(els.sliderLen.value);
-      els.valLen.textContent = state.branchLen;
+      els.inputLen.value = state.branchLen;
+      syncResetBtn('len', Math.abs(state.branchLen - 11) < 1e-6);
+    });
+
+    els.inputLen.addEventListener('input', () => {
+      const v = parseFloat(els.inputLen.value);
+      if (Number.isFinite(v) && v > 0) {
+        state.branchLen = v;
+        els.sliderLen.value = Math.min(24, Math.max(3, v));
+        syncResetBtn('len', Math.abs(state.branchLen - 11) < 1e-6);
+      }
     });
 
     els.sliderOp.addEventListener('input', () => {
       state.opacity = parseFloat(els.sliderOp.value);
-      els.valOp.textContent = state.opacity.toFixed(2);
+      els.inputOp.value = state.opacity;
+      syncResetBtn('op', Math.abs(state.opacity - 0.14) < 1e-6);
     });
 
-    els.inputStart.addEventListener('input', () => {
+    els.inputOp.addEventListener('input', () => {
+      const v = parseFloat(els.inputOp.value);
+      if (Number.isFinite(v) && v > 0) {
+        state.opacity = Math.min(1.0, Math.max(0.01, v));
+        els.sliderOp.value = Math.min(0.6, Math.max(0.03, state.opacity));
+        syncResetBtn('op', Math.abs(state.opacity - 0.14) < 1e-6);
+      }
+    });
+
+    const runHailstone = () => {
       state.startInput = els.inputStart.value;
+      if (rebuildTimer) clearTimeout(rebuildTimer);
       rebuildData();
+    };
+
+    els.btnRun.addEventListener('click', runHailstone);
+    els.inputStart.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runHailstone();
+      }
     });
 
     els.toggleLog.addEventListener('change', () => {
       state.logScale = els.toggleLog.checked;
     });
 
+    els.btnHailPlay.addEventListener('click', () => {
+      if (state.animProgress >= 1) {
+        state.animProgress = 0;
+        state.animatingHail = true;
+      } else {
+        state.animatingHail = !state.animatingHail;
+      }
+      els.btnHailPlay.textContent = state.animatingHail ? 'Pause' : 'Play';
+      els.btnHailPlay.classList.toggle('active', state.animatingHail);
+    });
+
     els.btnReplay.addEventListener('click', () => {
       state.animProgress = 0;
       state.animatingHail = true;
+      els.btnHailPlay.textContent = 'Pause';
+      els.btnHailPlay.classList.add('active');
     });
 
     els.sliderCloud.addEventListener('input', () => {
       state.cloudCount = parseInt(els.sliderCloud.value, 10);
-      els.valCloud.textContent = state.cloudCount;
-      cloudData = computeStoppingCloud(state.cloudCount, state.a, state.b, state.d);
-      updateHUD(currentFps);
+      els.inputCloud.value = state.cloudCount;
+      syncResetBtn('cloud', state.cloudCount === 8000);
+      scheduleRebuild(180);
+    });
+
+    els.inputCloud.addEventListener('input', () => {
+      const v = parseInt(els.inputCloud.value, 10);
+      if (Number.isFinite(v) && v >= 10) {
+        state.cloudCount = v;
+        els.sliderCloud.value = Math.min(20000, Math.max(500, v));
+        syncResetBtn('cloud', state.cloudCount === 8000);
+        scheduleRebuild(180);
+      }
+    });
+
+    panelBody.querySelectorAll('.var-reset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.reset;
+        if (key === 'paths') {
+          state.pathCount = 2000;
+          els.inputPaths.value = 2000;
+          els.sliderPaths.value = 2000;
+          syncResetBtn('paths', true);
+          rebuildData();
+        } else if (key === 'even') {
+          state.thetaEven = 8.5;
+          els.inputEven.value = 8.5;
+          els.sliderEven.value = 8.5;
+          syncResetBtn('even', true);
+        } else if (key === 'odd') {
+          state.thetaOdd = 16.0;
+          els.inputOdd.value = 16.0;
+          els.sliderOdd.value = 16.0;
+          syncResetBtn('odd', true);
+        } else if (key === 'len') {
+          state.branchLen = 11;
+          els.inputLen.value = 11;
+          els.sliderLen.value = 11;
+          syncResetBtn('len', true);
+        } else if (key === 'op') {
+          state.opacity = 0.14;
+          els.inputOp.value = 0.14;
+          els.sliderOp.value = 0.14;
+          syncResetBtn('op', true);
+        } else if (key === 'cloud') {
+          state.cloudCount = 8000;
+          els.inputCloud.value = 8000;
+          els.sliderCloud.value = 8000;
+          syncResetBtn('cloud', true);
+          rebuildData();
+        }
+      });
+    });
+
+    els.btnRegenCloud.addEventListener('click', () => {
+      if (rebuildTimer) clearTimeout(rebuildTimer);
+      rebuildData();
     });
 
     els.paletteBtns.forEach((btn) => {
@@ -806,16 +1007,16 @@ export function createCollatzModule({ canvas, panelBody, hud }) {
         els.inputD.value = state.d;
         els.modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.cmode === state.mode));
         if (state.mode === 'coral') {
-          els.sliderPaths.value = state.pathCount;
-          els.valPaths.textContent = state.pathCount;
-          els.sliderEven.value = state.thetaEven;
-          els.valEven.innerHTML = `${state.thetaEven.toFixed(1)}&deg;`;
-          els.sliderOdd.value = state.thetaOdd;
-          els.valOdd.innerHTML = `${state.thetaOdd.toFixed(1)}&deg;`;
-          els.sliderLen.value = state.branchLen;
-          els.valLen.textContent = state.branchLen;
-          els.sliderOp.value = state.opacity;
-          els.valOp.textContent = state.opacity.toFixed(2);
+          els.sliderPaths.value = Math.min(20000, Math.max(200, state.pathCount));
+          els.inputPaths.value = state.pathCount;
+          els.sliderEven.value = Math.min(45, Math.max(0, state.thetaEven));
+          els.inputEven.value = state.thetaEven;
+          els.sliderOdd.value = Math.min(45, Math.max(0, state.thetaOdd));
+          els.inputOdd.value = state.thetaOdd;
+          els.sliderLen.value = Math.min(24, Math.max(3, state.branchLen));
+          els.inputLen.value = state.branchLen;
+          els.sliderOp.value = Math.min(0.6, Math.max(0.03, state.opacity));
+          els.inputOp.value = state.opacity;
         } else if (state.mode === 'hailstone') {
           els.inputStart.value = state.startInput;
           els.toggleLog.checked = state.logScale;

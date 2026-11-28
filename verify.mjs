@@ -46,7 +46,8 @@ try {
     await page.waitForTimeout(500);
     const afterText = await page.locator('body').innerText();
 
-    await page.locator('button[data-module="fourier"]').click({ force: true });
+    await page.locator('#module-pill').click({ force: true });
+    await page.locator('.module-item[data-module="fourier"]').click({ force: true });
     await page.waitForTimeout(800);
 
     const fourierCanvasInfo = await page.evaluate(() => {
@@ -65,7 +66,8 @@ try {
         errors.push(`RENDER: Fourier screenshot looks blank/solid (${fourierShot.length} bytes)`);
     }
 
-    await page.locator('button[data-module="collatz"]').click({ force: true });
+    await page.locator('#module-pill').click({ force: true });
+    await page.locator('.module-item[data-module="collatz"]').click({ force: true });
     await page.waitForTimeout(600);
 
     const collatzCanvasInfo = await page.evaluate(() => {

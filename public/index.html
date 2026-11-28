@@ -14,12 +14,25 @@
     <canvas id="collatz-canvas" class="hidden"></canvas>
   </div>
 
-  <nav id="module-dock" class="module-dock">
-    <button class="dock-btn active" data-module="mandelbrot">Mandelbrot</button>
-    <button class="dock-btn" data-module="fourier">Fourier</button>
-    <button class="dock-btn" data-module="collatz">Collatz</button>
-    <button class="dock-btn dock-add" title="More visualizers coming soon" disabled>+</button>
-  </nav>
+  <div id="module-bar" class="module-bar">
+    <button id="module-pill" class="module-pill" title="Switch Visualizer (Ctrl+K)">
+      <span class="brand-dot"></span>
+      <span id="module-pill-name">Mandelbrot</span>
+      <span class="pill-kbd">Ctrl+K</span>
+      <span class="pill-caret">&#9662;</span>
+    </button>
+    <button id="btn-zen" class="zen-btn" title="Zen Mode (H)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+        <circle cx="12" cy="12" r="3"></circle>
+      </svg>
+    </button>
+
+    <div id="module-menu" class="module-menu hidden">
+      <input id="module-search" class="module-search" type="text" placeholder="Filter visualizers…" autocomplete="off" />
+      <div id="module-list" class="module-list"></div>
+    </div>
+  </div>
 
   <aside id="control-panel" class="glass-panel">
     <div class="panel-header">

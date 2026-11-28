@@ -494,14 +494,34 @@ export function createMandelbrotModule({ canvas, panelBody, hud }) {
   function updateEquationDisplay() {
     if (!els.eqDisplay) return;
     const pStr = state.power.toFixed(2);
-    let zTerm = 'z<sub>n</sub>';
+    let zTerm = '<span class="eq-var" data-target="z0">z<sub>n</sub></span>';
     if (state.mode === 2) {
-      zTerm = '(|Re(z<sub>n</sub>)| + i|Im(z<sub>n</sub>)|)';
+      zTerm = '(|Re(<span class="eq-var" data-target="z0">z<sub>n</sub></span>)| + i|Im(<span class="eq-var" data-target="z0">z<sub>n</sub></span>)|)';
     } else if (state.mode === 3) {
-      zTerm = 'conj(z<sub>n</sub>)';
+      zTerm = 'conj(<span class="eq-var" data-target="z0">z<sub>n</sub></span>)';
     }
-    const cTerm = state.mode === 1 ? 'c<sub>julia</sub>' : 'c';
-    els.eqDisplay.innerHTML = `z<sub>n+1</sub> = ${zTerm}<sup>${pStr}</sup> + ${cTerm}`;
+    const cTerm = state.mode === 1
+      ? '<span class="eq-var" data-target="julia">c<sub>julia</sub></span>'
+      : '<span class="eq-var" data-target="power">c</span>';
+    els.eqDisplay.innerHTML = `z<sub>n+1</sub> = ${zTerm}<sup><span class="eq-var" data-target="power">${pStr}</span></sup> + ${cTerm}`;
+    els.eqDisplay.querySelectorAll('.eq-var').forEach((el) => {
+      el.addEventListener('click', () => {
+        const t = el.dataset.target;
+        const map = {
+          z0: els.inputZ0Re,
+          power: els.inputPower,
+          julia: els.inputJuliaRe,
+        };
+        const target = map[t];
+        if (!target) return;
+        target.focus();
+        if (typeof target.select === 'function') target.select();
+        target.classList.remove('input-flash');
+        void target.offsetWidth;
+        target.classList.add('input-flash');
+        setTimeout(() => target.classList.remove('input-flash'), 700);
+      });
+    });
   }
 
   function updateHUD(fps) {
@@ -889,41 +909,56 @@ export function createMandelbrotModule({ canvas, panelBody, hud }) {
         <div class="param-row">
           <div class="param-header">
             <label for="slider-power">Exponent <code>p</code></label>
-            <input type="number" id="input-power" class="num-input" step="0.05" min="-4" max="6" value="${state.power}" />
+            <div class="param-controls">
+              <input type="number" id="input-power" class="num-input" step="0.05" value="${state.power}" />
+              <button class="var-reset ${state.power === 2.0 ? 'hidden' : ''}" data-reset="power" title="Reset to 2.0">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-power" min="-4" max="6" step="0.05" value="${state.power}" />
+          <input type="range" id="slider-power" min="-4" max="6" step="0.05" value="${Math.min(6, Math.max(-4, state.power))}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
             <label for="slider-z0-re">Initial <code>z₀.Re</code></label>
-            <input type="number" id="input-z0-re" class="num-input" step="0.01" min="-2" max="2" value="${state.z0Re}" />
+            <div class="param-controls">
+              <input type="number" id="input-z0-re" class="num-input" step="0.01" value="${state.z0Re}" />
+              <button class="var-reset ${state.z0Re === 0 ? 'hidden' : ''}" data-reset="z0Re" title="Reset to 0.0">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-z0-re" min="-1.5" max="1.5" step="0.01" value="${state.z0Re}" />
+          <input type="range" id="slider-z0-re" min="-1.5" max="1.5" step="0.01" value="${Math.min(1.5, Math.max(-1.5, state.z0Re))}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
             <label for="slider-z0-im">Initial <code>z₀.Im</code></label>
-            <input type="number" id="input-z0-im" class="num-input" step="0.01" min="-2" max="2" value="${state.z0Im}" />
+            <div class="param-controls">
+              <input type="number" id="input-z0-im" class="num-input" step="0.01" value="${state.z0Im}" />
+              <button class="var-reset ${state.z0Im === 0 ? 'hidden' : ''}" data-reset="z0Im" title="Reset to 0.0">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-z0-im" min="-1.5" max="1.5" step="0.01" value="${state.z0Im}" />
+          <input type="range" id="slider-z0-im" min="-1.5" max="1.5" step="0.01" value="${Math.min(1.5, Math.max(-1.5, state.z0Im))}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
             <label for="slider-bailout">Bailout <code>R</code></label>
-            <input type="number" id="input-bailout" class="num-input" step="1" min="2" max="1000" value="${state.bailout}" />
+            <div class="param-controls">
+              <input type="number" id="input-bailout" class="num-input" step="1" value="${state.bailout}" />
+              <button class="var-reset ${state.bailout === 16 ? 'hidden' : ''}" data-reset="bailout" title="Reset to 16">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-bailout" min="2" max="256" step="1" value="${state.bailout}" />
+          <input type="range" id="slider-bailout" min="2" max="256" step="1" value="${Math.min(256, Math.max(2, state.bailout))}" />
         </div>
 
         <div class="param-row">
           <div class="param-header">
             <label for="slider-iter">Max Iterations</label>
-            <input type="number" id="input-iter" class="num-input" step="50" min="50" max="50000" value="${state.maxIter}" />
+            <div class="param-controls">
+              <input type="number" id="input-iter" class="num-input" step="50" value="${state.maxIter}" />
+              <button class="var-reset ${state.autoIter ? 'hidden' : ''}" data-reset="iter" title="Reset to Auto">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-iter" min="50" max="10000" step="50" value="${Math.min(10000, state.maxIter)}" />
+          <input type="range" id="slider-iter" min="50" max="10000" step="50" value="${Math.min(10000, Math.max(50, state.maxIter))}" />
           <label class="toggle-row">
             <input type="checkbox" id="toggle-auto-iter" ${state.autoIter ? 'checked' : ''} />
             <span>Auto-scale with zoom</span>
@@ -954,9 +989,12 @@ export function createMandelbrotModule({ canvas, panelBody, hud }) {
         <div class="param-row" style="margin-top: 10px;">
           <div class="param-header">
             <label for="slider-cycle">Color Cycling Speed</label>
-            <span id="val-cycle" class="val-badge">${state.cycleSpeed.toFixed(2)}</span>
+            <div class="param-controls">
+              <input type="number" id="input-cycle" class="num-input" step="0.05" value="${state.cycleSpeed}" />
+              <button class="var-reset ${state.cycleSpeed === 0 ? 'hidden' : ''}" data-reset="cycle" title="Reset to 0.0">&#8634;</button>
+            </div>
           </div>
-          <input type="range" id="slider-cycle" min="0" max="1.0" step="0.01" value="${state.cycleSpeed}" />
+          <input type="range" id="slider-cycle" min="0" max="1.0" step="0.01" value="${Math.min(1, Math.max(0, state.cycleSpeed))}" />
         </div>
       </section>
 
@@ -1016,7 +1054,7 @@ export function createMandelbrotModule({ canvas, panelBody, hud }) {
       toggleAutoIter: document.getElementById('toggle-auto-iter'),
       paletteBtns: panelBody.querySelectorAll('.palette-btn'),
       sliderCycle: document.getElementById('slider-cycle'),
-      valCycle: document.getElementById('val-cycle'),
+      inputCycle: document.getElementById('input-cycle'),
       presetBtns: panelBody.querySelectorAll('.preset-btn'),
       hudZoom: document.getElementById('hud-zoom'),
       hudCoords: document.getElementById('hud-coords'),
@@ -1152,38 +1190,103 @@ export function createMandelbrotModule({ canvas, panelBody, hud }) {
       canvas.classList.toggle('picking', state.pickingJulia);
     });
 
+    function syncResetBtn(key, isDefault) {
+      const btn = panelBody.querySelector(`.var-reset[data-reset="${key}"]`);
+      if (btn) btn.classList.toggle('hidden', isDefault);
+    }
+
     bindPair(els.sliderPower, els.inputPower, (v) => {
       state.power = v;
+      syncResetBtn('power', Math.abs(v - 2.0) < 1e-6);
       updateEquationDisplay();
       if (getActiveTier() === 3) scheduleOrbitFetch(true);
     });
 
     bindPair(els.sliderZ0Re, els.inputZ0Re, (v) => {
       state.z0Re = v;
+      syncResetBtn('z0Re', Math.abs(v) < 1e-6);
       if (getActiveTier() === 3) scheduleOrbitFetch(true);
     });
 
     bindPair(els.sliderZ0Im, els.inputZ0Im, (v) => {
       state.z0Im = v;
+      syncResetBtn('z0Im', Math.abs(v) < 1e-6);
       if (getActiveTier() === 3) scheduleOrbitFetch(true);
     });
 
     bindPair(els.sliderBailout, els.inputBailout, (v) => {
-      state.bailout = Math.max(2, v);
+      state.bailout = Math.max(1.1, v);
+      syncResetBtn('bailout', Math.abs(state.bailout - 16) < 1e-6);
       if (getActiveTier() === 3) scheduleOrbitFetch(true);
     });
 
     bindPair(els.sliderIter, els.inputIter, (v) => {
       state.autoIter = false;
       els.toggleAutoIter.checked = false;
-      state.maxIter = Math.max(50, Math.min(50000, Math.round(v)));
+      state.maxIter = Math.max(1, Math.min(50000, Math.round(v)));
+      syncResetBtn('iter', false);
       if (getActiveTier() === 3) scheduleOrbitFetch(false);
     });
 
     els.toggleAutoIter.addEventListener('change', () => {
       state.autoIter = els.toggleAutoIter.checked;
+      syncResetBtn('iter', state.autoIter);
       updateZoomMetrics();
       if (getActiveTier() === 3) scheduleOrbitFetch(false);
+    });
+
+    els.sliderCycle.addEventListener('input', () => {
+      state.cycleSpeed = parseFloat(els.sliderCycle.value);
+      els.inputCycle.value = state.cycleSpeed;
+      syncResetBtn('cycle', Math.abs(state.cycleSpeed) < 1e-6);
+    });
+
+    els.inputCycle.addEventListener('input', () => {
+      const v = parseFloat(els.inputCycle.value);
+      if (Number.isFinite(v)) {
+        state.cycleSpeed = v;
+        els.sliderCycle.value = Math.min(1, Math.max(0, v));
+        syncResetBtn('cycle', Math.abs(state.cycleSpeed) < 1e-6);
+      }
+    });
+
+    panelBody.querySelectorAll('.var-reset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.reset;
+        if (key === 'power') {
+          state.power = 2.0;
+          els.inputPower.value = 2.0;
+          els.sliderPower.value = 2.0;
+          syncResetBtn('power', true);
+          updateEquationDisplay();
+        } else if (key === 'z0Re') {
+          state.z0Re = 0.0;
+          els.inputZ0Re.value = 0.0;
+          els.sliderZ0Re.value = 0.0;
+          syncResetBtn('z0Re', true);
+        } else if (key === 'z0Im') {
+          state.z0Im = 0.0;
+          els.inputZ0Im.value = 0.0;
+          els.sliderZ0Im.value = 0.0;
+          syncResetBtn('z0Im', true);
+        } else if (key === 'bailout') {
+          state.bailout = 16;
+          els.inputBailout.value = 16;
+          els.sliderBailout.value = 16;
+          syncResetBtn('bailout', true);
+        } else if (key === 'iter') {
+          state.autoIter = true;
+          els.toggleAutoIter.checked = true;
+          syncResetBtn('iter', true);
+          updateZoomMetrics();
+        } else if (key === 'cycle') {
+          state.cycleSpeed = 0.0;
+          els.inputCycle.value = 0.0;
+          els.sliderCycle.value = 0.0;
+          syncResetBtn('cycle', true);
+        }
+        if (getActiveTier() === 3) scheduleOrbitFetch(true);
+      });
     });
 
     els.inputJuliaRe.addEventListener('input', () => {
@@ -1208,11 +1311,6 @@ export function createMandelbrotModule({ canvas, panelBody, hud }) {
         btn.classList.add('active');
         state.palette = parseInt(btn.dataset.palette, 10);
       });
-    });
-
-    els.sliderCycle.addEventListener('input', () => {
-      state.cycleSpeed = parseFloat(els.sliderCycle.value);
-      els.valCycle.textContent = state.cycleSpeed.toFixed(2);
     });
 
     els.presetBtns.forEach((btn) => {

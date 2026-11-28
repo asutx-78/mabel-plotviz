@@ -148,6 +148,26 @@ try {
         console.log(`${id} screenshot bytes:`, s.length);
     }
 
+    await page.locator('#module-pill').click({ force: true });
+    await page.locator('.module-item[data-module="solarsystem"]').click({ force: true });
+    await page.waitForFunction(() => {
+        const c = document.querySelector('#ss-canvas');
+        return c && c.dataset.ready === '1';
+    }, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    const ssInfo = await page.evaluate(() => {
+        const c = document.querySelector('#ss-canvas');
+        return c ? { width: c.width, height: c.height } : null;
+    });
+    if (!ssInfo || ssInfo.width === 0 || ssInfo.height === 0) {
+        errors.push('SOLARSYSTEM: Missing or zero-sized canvas');
+    }
+    const ssShot = await page.screenshot({ path: 'verify-solarsystem.png' });
+    if (ssShot.length < 60000) {
+        errors.push(`RENDER: Solar System screenshot looks blank/solid (${ssShot.length} bytes)`);
+    }
+    console.log('solarsystem screenshot bytes:', ssShot.length);
+
     console.log('Canvas:', JSON.stringify(canvasInfo));
     console.log('Screenshot bytes:', shot.length);
     console.log('Fourier canvas:', JSON.stringify(fourierCanvasInfo));
@@ -164,7 +184,7 @@ try {
         console.error('FAILED:\n' + errors.join('\n'));
         process.exitCode = 1;
     } else {
-        console.log('PASSED: Zero errors and all 12 modules rendered.');
+        console.log('PASSED: Zero errors and all 13 modules rendered.');
     }
 } finally {
     await browser.close();

@@ -9,6 +9,7 @@ import { createLogisticModule } from './modules/logistic.js';
 import { createPhasedArrayModule } from './modules/phasedarray.js';
 import { createNeuralModule } from './modules/neural.js';
 import { createStochasticModule } from './modules/stochastic.js';
+import { createOrbitalsModule } from './modules/orbitals.js';
 
 const glCanvas = document.getElementById('gl-canvas');
 const fourierCanvas = document.getElementById('fourier-canvas');
@@ -22,6 +23,7 @@ const logisticCanvas = document.getElementById('logistic-canvas');
 const paCanvas = document.getElementById('pa-canvas');
 const nnCanvas = document.getElementById('nn-canvas');
 const sdeCanvas = document.getElementById('sde-canvas');
+const orbCanvas = document.getElementById('orb-canvas');
 const panel = document.getElementById('control-panel');
 const panelTitle = document.getElementById('panel-title');
 const panelBody = document.getElementById('panel-body');
@@ -50,6 +52,7 @@ const registry = [
   { id: 'phasedarray', name: 'Phased Array', mod: createPhasedArrayModule({ canvas: paCanvas, panelBody, hud }) },
   { id: 'neural', name: 'Neural Boundary', mod: createNeuralModule({ canvas: nnCanvas, panelBody, hud }) },
   { id: 'stochastic', name: 'Stochastic SDE', mod: createStochasticModule({ canvas: sdeCanvas, panelBody, hud }) },
+  { id: 'orbitals', name: 'Atomic Orbitals', mod: createOrbitalsModule({ canvas: orbCanvas, panelBody, hud }) },
 ];
 
 let activeEntry = null;

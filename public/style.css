@@ -45,7 +45,8 @@ body {
 #logistic-canvas,
 #pa-canvas,
 #nn-canvas,
-#sde-canvas {
+#sde-canvas,
+#orb-canvas {
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -60,7 +61,8 @@ body {
 #riemann-canvas,
 #riemann-gl-canvas,
 #newton-canvas,
-#logistic-canvas {
+#logistic-canvas,
+#orb-canvas {
   cursor: grab;
 }
 
@@ -71,7 +73,8 @@ body {
 #riemann-canvas:active,
 #riemann-gl-canvas:active,
 #newton-canvas:active,
-#logistic-canvas:active {
+#logistic-canvas:active,
+#orb-canvas:active {
   cursor: grabbing;
 }
 
@@ -309,6 +312,109 @@ body.zen-mode .handles-layer {
 body.zen-mode .pip-inset {
   opacity: 0;
 }
+
+.chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip-btn {
+  padding: 3px 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.chip-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.chip-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(232, 184, 75, 0.45);
+}
+
+.ptable-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 5, 9, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+}
+
+.ptable-card {
+  width: min(860px, 94vw);
+  max-height: 90vh;
+  padding: 14px;
+  background: rgba(13, 15, 22, 0.94);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  overflow: auto;
+}
+
+.ptable-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text);
+}
+
+.ptable-grid {
+  display: grid;
+  grid-template-columns: repeat(18, minmax(34px, 1fr));
+  gap: 3px;
+}
+
+.pt-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 2px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.pt-cell:hover {
+  transform: scale(1.08);
+  border-color: var(--accent);
+  z-index: 2;
+}
+
+.pt-cell span {
+  font-size: 8px;
+  color: var(--muted);
+}
+
+.pt-cell strong {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pt-s { border-color: rgba(232, 184, 75, 0.35); }
+.pt-p { border-color: rgba(56, 189, 248, 0.35); }
+.pt-d { border-color: rgba(168, 85, 247, 0.35); }
+.pt-f { border-color: rgba(249, 115, 22, 0.35); }
 
 /* Right Glassmorphic Floating Control Panel */
 .glass-panel {
@@ -865,11 +971,25 @@ input[type="range"]::-webkit-slider-thumb:hover {
   flex-shrink: 0;
 }
 
-.swatch-gold { background: linear-gradient(135deg, #1b1208, #e8b84b, #fff1c2); }
-.swatch-cyan { background: linear-gradient(135deg, #071b2e, #00d4ff, #d6fbff); }
-.swatch-solar { background: linear-gradient(135deg, #240406, #f97316, #fef08a); }
-.swatch-mono { background: linear-gradient(135deg, #09090b, #71717a, #f4f4f5); }
-.swatch-uv { background: linear-gradient(135deg, #1a0836, #a855f7, #f5d0fe); }
+.swatch-gold {
+  background: linear-gradient(135deg, #1b1208, #e8b84b, #fff1c2);
+}
+
+.swatch-cyan {
+  background: linear-gradient(135deg, #071b2e, #00d4ff, #d6fbff);
+}
+
+.swatch-solar {
+  background: linear-gradient(135deg, #240406, #f97316, #fef08a);
+}
+
+.swatch-mono {
+  background: linear-gradient(135deg, #09090b, #71717a, #f4f4f5);
+}
+
+.swatch-uv {
+  background: linear-gradient(135deg, #1a0836, #a855f7, #f5d0fe);
+}
 
 .preset-grid {
   display: flex;
@@ -923,9 +1043,17 @@ input[type="range"]::-webkit-slider-thumb:hover {
   background: var(--border);
 }
 
-.tier-1 { color: #94a3b8; }
-.tier-2 { color: var(--cyan); }
-.tier-3 { color: var(--accent); }
+.tier-1 {
+  color: #94a3b8;
+}
+
+.tier-2 {
+  color: var(--cyan);
+}
+
+.tier-3 {
+  color: var(--accent);
+}
 
 .orbit-badge {
   padding: 2px 7px;
@@ -941,12 +1069,14 @@ input[type="range"]::-webkit-slider-thumb:hover {
     top: 12px;
     left: 12px;
   }
+
   .glass-panel {
     width: calc(100vw - 24px);
     right: 12px;
     top: 60px;
     max-height: 50vh;
   }
+
   .hud {
     left: 12px;
     bottom: 12px;
@@ -955,6 +1085,7 @@ input[type="range"]::-webkit-slider-thumb:hover {
     gap: 8px;
     font-size: 10.5px;
   }
+
   .hud-sep {
     display: none;
   }

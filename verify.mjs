@@ -129,6 +129,7 @@ try {
         ['phasedarray', '#pa-canvas', 'verify-phasedarray.png'],
         ['neural', '#nn-canvas', 'verify-neural.png'],
         ['stochastic', '#sde-canvas', 'verify-stochastic.png'],
+        ['orbitals', '#orb-canvas', 'verify-orbitals.png'],
     ]) {
         await page.locator('#module-pill').click({ force: true });
         await page.locator(`.module-item[data-module="${id}"]`).click({ force: true });
@@ -163,7 +164,7 @@ try {
         console.error('FAILED:\n' + errors.join('\n'));
         process.exitCode = 1;
     } else {
-        console.log('PASSED: Zero errors and all 11 modules rendered.');
+        console.log('PASSED: Zero errors and all 12 modules rendered.');
     }
 } finally {
     await browser.close();

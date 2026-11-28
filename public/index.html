@@ -1,12 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mabel PlotViz</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23e8b84b'/></svg>" />
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23e8b84b'/></svg>" />
   <link rel="stylesheet" href="./style.css" />
 </head>
+
 <body>
   <div id="stage">
     <canvas id="gl-canvas"></canvas>
@@ -21,6 +24,7 @@
     <canvas id="pa-canvas" class="hidden"></canvas>
     <canvas id="nn-canvas" class="hidden"></canvas>
     <canvas id="sde-canvas" class="hidden"></canvas>
+    <canvas id="orb-canvas" class="hidden"></canvas>
   </div>
 
   <div id="module-bar" class="module-bar">
@@ -38,7 +42,8 @@
     </button>
 
     <div id="module-menu" class="module-menu hidden">
-      <input id="module-search" class="module-search" type="text" placeholder="Filter visualizers…" autocomplete="off" />
+      <input id="module-search" class="module-search" type="text" placeholder="Filter visualizers…"
+        autocomplete="off" />
       <div id="module-list" class="module-list"></div>
     </div>
   </div>
@@ -67,4 +72,5 @@
 
   <script type="module" src="./app.js"></script>
 </body>
+
 </html>

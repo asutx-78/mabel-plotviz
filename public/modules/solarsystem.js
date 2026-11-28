@@ -1,3 +1,19 @@
+import { buildStarCatalog, bvToRgb, CONSTELLATION_LINES, CONSTELLATIONS_88 } from './skydata.js';
+import { PLANET_DOSSIERS } from './planetdata.js';
+
+const STAR_CATALOG = buildStarCatalog(1550);
+
+const SKY_PRESETS = [
+  { id: 'bhubaneswar', name: 'Bhubaneswar', lat: 20.30, lon: 85.82 },
+  { id: 'maunakea', name: 'Mauna Kea', lat: 19.82, lon: -155.47 },
+  { id: 'atacama', name: 'Atacama Desert', lat: -23.02, lon: -67.75 },
+  { id: 'greenwich', name: 'Greenwich', lat: 51.48, lon: 0.00 },
+  { id: 'tokyo', name: 'Tokyo', lat: 35.68, lon: 139.69 },
+  { id: 'northpole', name: 'North Pole', lat: 89.99, lon: 0.00 },
+];
+
+const OBS_WORLDS = ['Earth', 'Mars', 'Moon', 'Titan', 'Europa', 'Jupiter'];
+
 const BODY_DATA = [
   { id: 'Sun', name: 'Sun', color: '#ffcf6e', a: 0, e: 0, period: 0, tilt: 7.25, radiusOrrery: 2.2, radiusTrue: 0.45, type: 'sun' },
   { id: 'Mercury', name: 'Mercury', color: '#a8a29e', a: 0.387, e: 0.2056, period: 87.97, tilt: 0.03, radiusOrrery: 0.32, radiusTrue: 0.03, type: 'rocky' },
@@ -236,7 +252,26 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     bloomStrength: 0.75,
     exposure: 1.05,
     selectedId: 'Sun',
+    viewMode: 'orbit',
+    obsWorld: 'Earth',
+    obsLat: 20.30,
+    obsLon: 85.82,
+    skyAz: 180,
+    skyAlt: 25,
+    skyFov: 70,
+    showAzGrid: false,
+    showEqGrid: false,
+    showEclipticLine: true,
+    showAtmo: true,
+    showHorizon: true,
+    showConstellations: true,
+    nightVision: false,
+    dictBodyId: 'Earth',
+    selectedSkyObj: null,
   };
+
+  let skyTargets = [];
+  const nasaCache = new Map();
 
   let active = false;
   let rafId = 0;
@@ -574,10 +609,6 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
 
   function updateScene(dt) {
     if (!ready) return;
-    if (state.playing) {
-      const dir = state.reverse ? -1 : 1;
-      state.simDateMs += dt * state.speedSecPerSec * 1000 * dir;
-    }
     const date = new Date(state.simDateMs);
     if (sunMat) sunMat.uniforms.u_time.value += dt;
 
@@ -654,21 +685,844 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     }
   }
 
-  function updateHUD(fps) {
-    if (!els.hudBody) return;
-    const entry = bodyMeshes.get(state.selectedId);
-    let distAU = 0;
-    let velKms = 0;
-    if (entry && entry.lastHelio) {
-      distAU = Math.hypot(entry.lastHelio.x, entry.lastHelio.y, entry.lastHelio.z);
-      if (distAU > 1e-4 && entry.data.a > 0) {
-        velKms = 29.78 * Math.sqrt(Math.max(0, 2 / distAU - 1 / entry.data.a));
+  function raDecToAltAz(raHours, decDeg, date, latDeg, lonDeg) {
+    if (window.Astronomy && typeof window.Astronomy.Horizon === 'function') {
+      const obs = new window.Astronomy.Observer(latDeg, lonDeg, 0);
+      const h = window.Astronomy.Horizon(date, obs, raHours, decDeg, 'normal');
+      return { az: h.azimuth, alt: h.altitude };
+    }
+    const jd = dateToJulian(date);
+    const gmst = (18.697374558 + 24.06570982441908 * (jd - 2451545.0)) % 24;
+    const lst = ((gmst + lonDeg / 15) % 24 + 24) % 24;
+    const ha = ((lst - raHours) * 15 * Math.PI) / 180;
+    const dec = (decDeg * Math.PI) / 180;
+    const lat = (latDeg * Math.PI) / 180;
+    const sinAlt = Math.sin(dec) * Math.sin(lat) + Math.cos(dec) * Math.cos(lat) * Math.cos(ha);
+    const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+    const cosAz = (Math.sin(dec) - Math.sin(alt) * Math.sin(lat)) / (Math.cos(alt) * Math.cos(lat) + 1e-9);
+    let az = Math.acos(Math.max(-1, Math.min(1, cosAz)));
+    if (Math.sin(ha) > 0) az = 2 * Math.PI - az;
+    return { az: (az * 180) / Math.PI, alt: (alt * 180) / Math.PI };
+  }
+
+  function eclipticVecToRaDec(dx, dy, dz) {
+    const eps = (23.439291 * Math.PI) / 180;
+    const xEq = dx;
+    const yEq = dy * Math.cos(eps) - dz * Math.sin(eps);
+    const zEq = dy * Math.sin(eps) + dz * Math.cos(eps);
+    const r = Math.hypot(xEq, yEq, zEq) || 1;
+    let ra = (Math.atan2(yEq, xEq) * 12) / Math.PI;
+    if (ra < 0) ra += 24;
+    const dec = (Math.asin(Math.max(-1, Math.min(1, zEq / r))) * 180) / Math.PI;
+    return { ra, dec, distAU: r };
+  }
+
+  function getWorldBodyEq(targetId, obsWorld, date) {
+    if (obsWorld === 'Earth' && window.Astronomy && typeof window.Astronomy.Equator === 'function') {
+      try {
+        const obs = new window.Astronomy.Observer(state.obsLat, state.obsLon, 0);
+        const eq = window.Astronomy.Equator(targetId, date, obs, true, true);
+        return { ra: eq.ra, dec: eq.dec, distAU: eq.dist };
+      } catch {
       }
     }
+    const obsParentMap = { Moon: 'Earth', Titan: 'Saturn', Europa: 'Jupiter' };
+    const obsParentId = obsParentMap[obsWorld] || obsWorld;
+    const obsBody = BODY_DATA.find((b) => b.id === obsParentId) || BODY_DATA[3];
+    const targetBody = BODY_DATA.find((b) => b.id === targetId);
+    if (!targetBody) return null;
+    const pObs = getHelioAU(obsBody, date);
+    const pTgt = getHelioAU(targetBody, date);
+    return eclipticVecToRaDec(pTgt.x - pObs.x, pTgt.y - pObs.y, pTgt.z - pObs.z);
+  }
+
+  function projectSky(azDeg, altDeg, azCenter, altCenter, fovDeg, w, h) {
+    const az = (azDeg * Math.PI) / 180;
+    const alt = (altDeg * Math.PI) / 180;
+    const azC = (azCenter * Math.PI) / 180;
+    const altC = (altCenter * Math.PI) / 180;
+
+    const vx = Math.cos(alt) * Math.sin(az);
+    const vy = Math.sin(alt);
+    const vz = Math.cos(alt) * Math.cos(az);
+
+    const fx = Math.cos(altC) * Math.sin(azC);
+    const fy = Math.sin(altC);
+    const fz = Math.cos(altC) * Math.cos(azC);
+
+    let rx = fz;
+    let ry = 0;
+    let rz = -fx;
+    const rLen = Math.hypot(rx, rz) || 1;
+    rx /= rLen;
+    rz /= rLen;
+
+    const ux = ry * fz - rz * fy;
+    const uy = rz * fx - rx * fz;
+    const uz = rx * fy - ry * fx;
+
+    const cx = vx * rx + vy * ry + vz * rz;
+    const cy = vx * ux + vy * uy + vz * uz;
+    const cz = vx * fx + vy * fy + vz * fz;
+    if (cz <= -0.15) return null;
+
+    const k = 2 / (1 + Math.max(-0.1, cz));
+    const scale = (Math.min(w, h) * 0.5) / Math.tan((fovDeg * Math.PI) / 360) * 0.52;
+    return {
+      x: w * 0.5 + cx * k * scale,
+      y: h * 0.5 - cy * k * scale,
+      cz,
+    };
+  }
+
+  function formatRa(raHours) {
+    const h = Math.floor(raHours);
+    const m = Math.floor((raHours - h) * 60);
+    return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
+  }
+
+  function formatRiseSet(bodyId, date) {
+    if (state.obsWorld !== 'Earth' || !window.Astronomy || typeof window.Astronomy.SearchRiseSet !== 'function') {
+      return { rise: '--:--', set: '--:--' };
+    }
+    try {
+      const obs = new window.Astronomy.Observer(state.obsLat, state.obsLon, 0);
+      const start = new Date(date.getTime() - 43200000);
+      const r = window.Astronomy.SearchRiseSet(bodyId, obs, 1, start, 1.5);
+      const s = window.Astronomy.SearchRiseSet(bodyId, obs, -1, start, 1.5);
+      return {
+        rise: r ? r.date.toISOString().slice(11, 16) + 'Z' : '--:--',
+        set: s ? s.date.toISOString().slice(11, 16) + 'Z' : '--:--',
+      };
+    } catch {
+      return { rise: '--:--', set: '--:--' };
+    }
+  }
+
+  function renderSkyView() {
+    const skyCanvas = els.skyCanvas;
+    if (!skyCanvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (skyCanvas.width !== Math.floor(w * dpr) || skyCanvas.height !== Math.floor(h * dpr)) {
+      skyCanvas.width = Math.floor(w * dpr);
+      skyCanvas.height = Math.floor(h * dpr);
+    }
+    const ctx = skyCanvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    const date = new Date(state.simDateMs);
+    const sunEq = getWorldBodyEq('Sun', state.obsWorld, date);
+    const sunHz = sunEq ? raDecToAltAz(sunEq.ra, sunEq.dec, date, state.obsLat, state.obsLon) : { az: 180, alt: -20 };
+    const sunAlt = sunHz.alt;
+
+    let topCol = '#02050d';
+    let botCol = '#091124';
+    let starAlpha = 1.0;
+
+    if (state.showAtmo && state.obsWorld !== 'Moon' && state.obsWorld !== 'Europa') {
+      if (state.obsWorld === 'Mars') {
+        const dayF = Math.max(0, Math.min(1, (sunAlt + 10) / 25));
+        topCol = dayF > 0.4 ? '#6e3422' : '#140806';
+        botCol = dayF > 0.4 ? '#c9764e' : '#2a120b';
+        starAlpha = 1 - dayF * 0.85;
+      } else if (state.obsWorld === 'Titan') {
+        const dayF = Math.max(0, Math.min(1, (sunAlt + 12) / 30));
+        topCol = dayF > 0.3 ? '#6b491c' : '#120b04';
+        botCol = dayF > 0.3 ? '#b57b2e' : '#241709';
+        starAlpha = 1 - dayF * 0.92;
+      } else {
+        if (sunAlt > 4) {
+          topCol = '#143c73';
+          botCol = '#66aee8';
+          starAlpha = 0.04;
+        } else if (sunAlt > -12) {
+          const t = (sunAlt + 12) / 16;
+          topCol = t > 0.5 ? '#102752' : '#050b1c';
+          botCol = t > 0.5 ? '#d97b48' : '#2e294e';
+          starAlpha = Math.max(0.12, 1 - t * 0.85);
+        }
+      }
+    }
+
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, topCol);
+    grad.addColorStop(1, botCol);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    if (starAlpha > 0.08) {
+      ctx.save();
+      for (let i = 0; i < 64; i++) {
+        const lDeg = (i / 64) * 360;
+        const lRad = (lDeg * Math.PI) / 180;
+        const raG = ((12.85 + Math.atan2(Math.sin(lRad), Math.cos(lRad) * 0.45) * (12 / Math.PI)) % 24 + 24) % 24;
+        const decG = Math.sin(lRad) * 62;
+        const hz = raDecToAltAz(raG, decG, date, state.obsLat, state.obsLon);
+        if (hz.alt < -8) continue;
+        const pt = projectSky(hz.az, hz.alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+        if (!pt) continue;
+        const rad = 58 * (70 / state.skyFov);
+        const mg = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, rad);
+        mg.addColorStop(0, `rgba(145, 175, 235, ${(0.055 * starAlpha).toFixed(3)})`);
+        mg.addColorStop(1, 'rgba(145, 175, 235, 0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (state.showAzGrid) {
+      ctx.strokeStyle = 'rgba(120, 170, 220, 0.16)';
+      ctx.lineWidth = 1;
+      for (let alt = 0; alt <= 75; alt += 15) {
+        ctx.beginPath();
+        let started = false;
+        for (let az = 0; az <= 360; az += 6) {
+          const pt = projectSky(az, alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+          if (!pt) { started = false; continue; }
+          if (!started) { ctx.moveTo(pt.x, pt.y); started = true; } else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+      }
+      for (let az = 0; az < 360; az += 30) {
+        ctx.beginPath();
+        let started = false;
+        for (let alt = -10; alt <= 88; alt += 4) {
+          const pt = projectSky(az, alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+          if (!pt) { started = false; continue; }
+          if (!started) { ctx.moveTo(pt.x, pt.y); started = true; } else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    if (state.showEqGrid) {
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.17)';
+      ctx.lineWidth = 1;
+      for (let dec = -60; dec <= 60; dec += 30) {
+        ctx.beginPath();
+        let started = false;
+        for (let ra = 0; ra <= 24; ra += 0.5) {
+          const hz = raDecToAltAz(ra, dec, date, state.obsLat, state.obsLon);
+          const pt = projectSky(hz.az, hz.alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+          if (!pt) { started = false; continue; }
+          if (!started) { ctx.moveTo(pt.x, pt.y); started = true; } else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    if (state.showEclipticLine) {
+      ctx.strokeStyle = 'rgba(232, 184, 75, 0.32)';
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      let started = false;
+      const eps = (23.439291 * Math.PI) / 180;
+      for (let lon = 0; lon <= 360; lon += 5) {
+        const l = (lon * Math.PI) / 180;
+        const eq = eclipticVecToRaDec(Math.cos(l), Math.sin(l), 0);
+        const hz = raDecToAltAz(eq.ra, eq.dec, date, state.obsLat, state.obsLon);
+        const pt = projectSky(hz.az, hz.alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+        if (!pt || Math.sin(eps) === 99) { started = false; continue; }
+        if (!started) { ctx.moveTo(pt.x, pt.y); started = true; } else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    if (state.showConstellations && starAlpha > 0.1) {
+      ctx.strokeStyle = `rgba(125, 185, 255, ${(0.28 * starAlpha).toFixed(2)})`;
+      ctx.lineWidth = 1;
+      for (const [, segs] of CONSTELLATION_LINES) {
+        for (const [ra1, dec1, ra2, dec2] of segs) {
+          const h1 = raDecToAltAz(ra1, dec1, date, state.obsLat, state.obsLon);
+          const h2 = raDecToAltAz(ra2, dec2, date, state.obsLat, state.obsLon);
+          if (h1.alt < -12 && h2.alt < -12) continue;
+          const p1 = projectSky(h1.az, h1.alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+          const p2 = projectSky(h2.az, h2.alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+          if (p1 && p2) {
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.fillStyle = `rgba(148, 195, 245, ${(0.52 * starAlpha).toFixed(2)})`;
+      ctx.font = '10px Inter, system-ui, sans-serif';
+      for (const [cname, ra, dec] of CONSTELLATIONS_88) {
+        const hz = raDecToAltAz(ra, dec, date, state.obsLat, state.obsLon);
+        if (hz.alt < 2) continue;
+        const pt = projectSky(hz.az, hz.alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+        if (pt && pt.x > 0 && pt.x < w && pt.y > 0 && pt.y < h) {
+          ctx.fillText(cname.toUpperCase(), pt.x + 4, pt.y - 4);
+        }
+      }
+    }
+
+    skyTargets = [];
+    for (const s of STAR_CATALOG) {
+      const hz = raDecToAltAz(s.ra, s.dec, date, state.obsLat, state.obsLon);
+      if (hz.alt < -2) continue;
+      const pt = projectSky(hz.az, hz.alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+      if (!pt || pt.x < -10 || pt.x > w + 10 || pt.y < -10 || pt.y > h + 10) continue;
+      const r = Math.max(0.7, (5.2 - s.mag) * 0.55);
+      ctx.globalAlpha = Math.min(1, starAlpha * (s.mag < 2 ? 1 : 0.85));
+      ctx.fillStyle = bvToRgb(s.bv);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (s.name && s.mag < 2.2 && starAlpha > 0.15) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+        ctx.font = '10.5px Inter, system-ui, sans-serif';
+        ctx.fillText(s.name, pt.x + r + 4, pt.y + 3);
+      }
+      if (s.name) {
+        skyTargets.push({ x: pt.x, y: pt.y, r: Math.max(10, r + 6), name: s.name, type: 'Star', ra: s.ra, dec: s.dec, az: hz.az, alt: hz.alt, mag: s.mag });
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    const skyBodies = ['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto'];
+    for (const id of skyBodies) {
+      if (id === state.obsWorld) continue;
+      if (id === 'Moon' && state.obsWorld !== 'Earth') continue;
+      const eq = getWorldBodyEq(id, state.obsWorld, date);
+      if (!eq) continue;
+      const hz = raDecToAltAz(eq.ra, eq.dec, date, state.obsLat, state.obsLon);
+      if (hz.alt < -4) continue;
+      const pt = projectSky(hz.az, hz.alt, state.skyAz, state.skyAlt, state.skyFov, w, h);
+      if (!pt || pt.x < -30 || pt.x > w + 30 || pt.y < -30 || pt.y > h + 30) continue;
+
+      const bodyMeta = BODY_DATA.find((b) => b.id === id) || { color: '#e2e8f0' };
+      const rad = id === 'Sun' ? 14 : id === 'Moon' ? 11 : 4.5;
+
+      if (id === 'Sun') {
+        const sg = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, 38);
+        sg.addColorStop(0, 'rgba(255, 246, 210, 1)');
+        sg.addColorStop(0.35, 'rgba(255, 200, 95, 0.55)');
+        sg.addColorStop(1, 'rgba(255, 160, 40, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 38, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (id === 'Moon') {
+        let phaseFrac = 0.5;
+        if (window.Astronomy && typeof window.Astronomy.Illumination === 'function') {
+          try { phaseFrac = window.Astronomy.Illumination('Moon', date).phase_fraction; } catch {}
+        }
+        ctx.fillStyle = 'rgba(30, 36, 48, 0.9)';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f1f5f9';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, rad, -Math.PI * 0.5, Math.PI * 0.5, phaseFrac < 0.5);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = bodyMeta.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        if (id === 'Saturn') {
+          ctx.strokeStyle = 'rgba(232, 210, 156, 0.8)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(pt.x, pt.y, 11, 3.2, -0.35, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      ctx.fillStyle = id === 'Sun' ? '#fde68a' : '#f8fafc';
+      ctx.font = '600 11.5px Inter, system-ui, sans-serif';
+      ctx.fillText(id, pt.x + rad + 6, pt.y + 4);
+      skyTargets.push({ x: pt.x, y: pt.y, r: Math.max(14, rad + 6), name: id, type: 'Solar System Body', bodyId: id, ra: eq.ra, dec: eq.dec, az: hz.az, alt: hz.alt });
+    }
+
+    if (state.showHorizon) {
+      ctx.beginPath();
+      let firstPt = null;
+      let lastPt = null;
+      for (let az = 0; az <= 360; az += 4) {
+        const pt = projectSky(az, 0, state.skyAz, state.skyAlt, state.skyFov, w, h);
+        if (!pt) continue;
+        if (!firstPt) {
+          ctx.moveTo(pt.x, pt.y);
+          firstPt = pt;
+        } else {
+          ctx.lineTo(pt.x, pt.y);
+        }
+        lastPt = pt;
+      }
+      if (firstPt && lastPt) {
+        ctx.lineTo(w + 60, h + 60);
+        ctx.lineTo(-60, h + 60);
+        ctx.closePath();
+        const hg = ctx.createLinearGradient(0, h * 0.5, 0, h);
+        hg.addColorStop(0, state.obsWorld === 'Mars' ? '#1c0c08' : '#060911');
+        hg.addColorStop(1, '#020306');
+        ctx.fillStyle = hg;
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(232, 184, 75, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        let s = false;
+        for (let az = 0; az <= 360; az += 4) {
+          const pt = projectSky(az, 0, state.skyAz, state.skyAlt, state.skyFov, w, h);
+          if (!pt) { s = false; continue; }
+          if (!s) { ctx.moveTo(pt.x, pt.y); s = true; } else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+      }
+
+      const cardinals = [
+        ['N', 0], ['NE', 45], ['E', 90], ['SE', 135],
+        ['S', 180], ['SW', 225], ['W', 270], ['NW', 315],
+      ];
+      ctx.font = '700 12px Inter, system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(232, 184, 75, 0.9)';
+      for (const [label, az] of cardinals) {
+        const pt = projectSky(az, 1.5, state.skyAz, state.skyAlt, state.skyFov, w, h);
+        if (pt && pt.x > 8 && pt.x < w - 20 && pt.y > 10 && pt.y < h - 10) {
+          ctx.fillText(label, pt.x - 6, pt.y);
+        }
+      }
+    }
+
+    skyCanvas.dataset.ready = '1';
+    ctx.restore();
+  }
+
+  function renderSkyInfoCard() {
+    if (!els.skyInfo) return;
+    const obj = state.selectedSkyObj;
+    if (!obj || state.viewMode !== 'sky') {
+      els.skyInfo.classList.add('hidden');
+      return;
+    }
+    const rs = obj.bodyId ? formatRiseSet(obj.bodyId, new Date(state.simDateMs)) : { rise: '--:--', set: '--:--' };
+    els.skyInfo.classList.remove('hidden');
+    els.skyInfo.innerHTML = `
+      <div class="ss-sky-info-head">
+        <span>${obj.name}</span>
+        <button id="ss-sky-info-close" class="icon-btn" style="padding:2px 7px;font-size:10px;">&times;</button>
+      </div>
+      <div class="ss-sky-info-grid">
+        <span>Type: <strong>${obj.type}</strong></span>
+        <span>Mag: <strong>${obj.mag !== undefined ? obj.mag.toFixed(2) : 'Planet'}</strong></span>
+        <span>RA: <strong>${formatRa(obj.ra)}</strong></span>
+        <span>Dec: <strong>${obj.dec.toFixed(2)}&deg;</strong></span>
+        <span>Az: <strong>${obj.az.toFixed(1)}&deg;</strong></span>
+        <span>Alt: <strong>${obj.alt.toFixed(1)}&deg;</strong></span>
+        <span>Rise: <strong>${rs.rise}</strong></span>
+        <span>Set: <strong>${rs.set}</strong></span>
+      </div>
+    `;
+    const btn = document.getElementById('ss-sky-info-close');
+    if (btn) btn.addEventListener('click', () => { state.selectedSkyObj = null; renderSkyInfoCard(); });
+  }
+
+  function openLightbox(item) {
+    if (!els.lightbox) return;
+    els.lightbox.classList.remove('hidden');
+    els.lightbox.innerHTML = `
+      <div class="ss-lightbox-inner">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+          <strong style="font-size:14px;color:var(--accent);">${item.title}</strong>
+          <button id="ss-lb-close" class="icon-btn">Close</button>
+        </div>
+        <img src="${item.fullUrl || item.thumbUrl}" alt="${item.title}" />
+        <div class="ss-lightbox-meta">
+          <div style="color:var(--text);margin-bottom:4px;">Date: ${item.date || 'N/A'} &bull; NASA ID: ${item.nasaId || 'N/A'}</div>
+          ${item.description || ''}
+        </div>
+      </div>
+    `;
+    document.getElementById('ss-lb-close').addEventListener('click', () => els.lightbox.classList.add('hidden'));
+  }
+
+  async function loadNasaGallery(query, container, fallbackQuery) {
+    if (!container) return;
+    if (nasaCache.has(query)) {
+      renderNasaCards(nasaCache.get(query), container);
+      return;
+    }
+    container.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:10px 0;">Fetching real NASA/ESA mission imagery...</div>';
+    try {
+      let res = await fetch(`/api/nasa?q=${encodeURIComponent(query)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      let data = await res.json();
+      let items = data.items || [];
+      if (items.length === 0 && fallbackQuery && fallbackQuery !== query) {
+        res = await fetch(`/api/nasa?q=${encodeURIComponent(fallbackQuery)}`);
+        if (res.ok) {
+          data = await res.json();
+          items = data.items || [];
+        }
+      }
+      nasaCache.set(query, items);
+      renderNasaCards(items, container);
+    } catch (err) {
+      container.innerHTML = `<div style="font-size:12px;color:#f87171;">Failed to load NASA archive (${err.message}).</div>`;
+    }
+  }
+
+  function renderNasaCards(items, container) {
+    if (!items.length) {
+      container.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">No NASA images returned for this query.</div>';
+      return;
+    }
+    container.innerHTML = '';
+    for (const item of items) {
+      const card = document.createElement('button');
+      card.className = 'ss-nasa-card';
+      card.innerHTML = `
+        <img src="${item.thumbUrl}" alt="${item.title}" loading="lazy" />
+        <div class="ss-nasa-cap">
+          <div>${item.title.slice(0, 64)}</div>
+          <div class="ss-nasa-date">${item.date || ''}</div>
+        </div>
+      `;
+      card.addEventListener('click', () => openLightbox(item));
+      container.appendChild(card);
+    }
+  }
+
+  function renderDictionary(bodyId) {
+    state.dictBodyId = bodyId;
+    const d = PLANET_DOSSIERS[bodyId] || PLANET_DOSSIERS.Earth;
+    if (!els.dictOverlay) return;
+    const keys = Object.keys(PLANET_DOSSIERS);
+    const maxR = Math.max(...d.layers.map((l) => l.r), 1);
+    const circlesSvg = [...d.layers]
+      .sort((a, b) => b.r - a.r)
+      .map((l) => `<circle cx="90" cy="90" r="${((l.r / maxR) * 78).toFixed(1)}" fill="${l.color}" stroke="rgba(255,255,255,0.22)" stroke-width="1" />`)
+      .join('');
+
+    els.dictOverlay.innerHTML = `
+      <div class="ss-dict-tabs">
+        ${keys.map((k) => `<button class="chip-btn ${k === bodyId ? 'active' : ''}" data-dict="${k}">${PLANET_DOSSIERS[k].name}</button>`).join('')}
+      </div>
+      <div class="ss-dict-header">
+        <div>
+          <div class="ss-dict-title">${d.name}</div>
+          <div class="ss-dict-sub">${d.subtitle}</div>
+        </div>
+        <button id="ss-dict-focus" class="icon-btn">Focus in 3D Orbit</button>
+      </div>
+      <div class="ss-dict-grid">
+        ${Object.entries(d.stats).map(([k, v]) => `
+          <div class="ss-stat-card">
+            <div class="ss-stat-label">${k}</div>
+            <div class="ss-stat-val">${v}</div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="ss-dict-split">
+        <div class="ss-dict-box">
+          <div class="section-title" style="margin-bottom:10px;">Atmospheric Composition</div>
+          ${d.atmosphere.map((a) => `
+            <div class="ss-atmo-row">
+              <div class="ss-atmo-label"><span>${a.gas}</span><span>${a.pct}%</span></div>
+              <div class="ss-atmo-track"><div class="ss-atmo-fill" style="width:${Math.max(2, a.pct)}%;background:${a.color};"></div></div>
+            </div>
+          `).join('')}
+          <div class="section-title" style="margin-top:14px;">Notable Missions</div>
+          <div class="ss-missions">
+            ${(Array.isArray(d.missions) ? d.missions : String(d.missions || '').split(',').map((s) => s.trim()).filter(Boolean)).map((m) => `<span class="ss-mission-pill">${m}</span>`).join('')}
+          </div>
+        </div>
+        <div class="ss-dict-box">
+          <div class="section-title" style="margin-bottom:10px;">Internal Structure Cutaway</div>
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+            <svg width="180" height="180" viewBox="0 0 180 180">${circlesSvg}</svg>
+            <div style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;">
+              ${d.layers.map((l) => `<div style="display:flex;align-items:center;gap:7px;"><span style="width:10px;height:10px;border-radius:50%;background:${l.color};display:inline-block;"></span><span>${l.name}</span></div>`).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="section-title" style="margin-bottom:8px;">Real NASA / ESA Imagery Archive</div>
+      <div id="ss-nasa-grid" class="ss-nasa-grid"></div>
+    `;
+
+    els.dictOverlay.querySelectorAll('[data-dict]').forEach((btn) => {
+      btn.addEventListener('click', () => renderDictionary(btn.dataset.dict));
+    });
+    const focusBtn = document.getElementById('ss-dict-focus');
+    if (focusBtn) {
+      focusBtn.addEventListener('click', () => {
+        if (bodyMeshes.has(bodyId) || moonMeshes.some((m) => m.data.id === bodyId)) {
+          focusBody(bodyId);
+        }
+        switchViewMode('orbit');
+      });
+    }
+    loadNasaGallery(d.nasaQuery, document.getElementById('ss-nasa-grid'), d.name);
+  }
+
+  function renderPanelForMode() {
+    if (state.viewMode === 'orbit') {
+      panelBody.innerHTML = `
+        <div class="equation-box" style="margin-bottom:8px;">
+          <div class="equation-label">KEPLERIAN ORBIT</div>
+          <div class="equation-math" style="font-size:11.5px;">
+            r(t) = a(1 - e<sup>2</sup>) / (1 + e&middot;cos &nu;)
+          </div>
+        </div>
+        <section class="section">
+          <div class="section-title">Focus Body</div>
+          <div class="chip-grid">
+            ${BODY_DATA.map((b) => `<button class="chip-btn ${state.selectedId === b.id ? 'active' : ''}" data-ssbody="${b.id}">${b.name}</button>`).join('')}
+          </div>
+        </section>
+        <section class="section">
+          <div class="section-title">Scale &amp; Visuals</div>
+          <label class="toggle-row" style="margin-top:0;">
+            <input type="checkbox" id="ss-logscale" ${state.logScale ? 'checked' : ''} />
+            <span>Logarithmic / Orrery Scale</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="ss-orbits" ${state.showOrbits ? 'checked' : ''} />
+            <span>Orbit Paths</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="ss-labels-tog" ${state.showLabels ? 'checked' : ''} />
+            <span>Planet Labels</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="ss-ecliptic" ${state.showEcliptic ? 'checked' : ''} />
+            <span>Ecliptic Plane Grid</span>
+          </label>
+        </section>
+        <section class="section">
+          <div class="section-title">HDR Post-Processing</div>
+          <div class="param-row">
+            <div class="param-header">
+              <label>Bloom Intensity</label>
+              <input type="number" id="ss-in-bloom" class="num-input" step="0.05" value="${state.bloomStrength}" />
+            </div>
+            <input type="range" id="ss-sl-bloom" min="0" max="2.0" step="0.05" value="${state.bloomStrength}" />
+          </div>
+          <div class="param-row">
+            <div class="param-header">
+              <label>Exposure</label>
+              <input type="number" id="ss-in-exp" class="num-input" step="0.05" value="${state.exposure}" />
+            </div>
+            <input type="range" id="ss-sl-exp" min="0.3" max="2.5" step="0.05" value="${state.exposure}" />
+          </div>
+        </section>
+      `;
+
+      panelBody.querySelectorAll('[data-ssbody]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          focusBody(btn.dataset.ssbody);
+          panelBody.querySelectorAll('[data-ssbody]').forEach((b) => b.classList.toggle('active', b.dataset.ssbody === state.selectedId));
+        });
+      });
+
+      document.getElementById('ss-logscale').addEventListener('change', (e) => {
+        state.logScale = e.target.checked;
+        for (const o of orbitLines) {
+          const pts = [];
+          for (let s = 0; s <= 128; s++) {
+            const ang = (s / 128) * Math.PI * 2;
+            const sc = scaleHelioPos({ x: Math.cos(ang) * o.body.a, y: Math.sin(ang) * o.body.a, z: 0 });
+            pts.push(new THREE.Vector3(sc.x, sc.y, sc.z));
+          }
+          o.line.geometry.setFromPoints(pts);
+        }
+      });
+      document.getElementById('ss-orbits').addEventListener('change', (e) => {
+        state.showOrbits = e.target.checked;
+        orbitLines.forEach((o) => { o.line.visible = state.showOrbits; });
+      });
+      document.getElementById('ss-labels-tog').addEventListener('change', (e) => { state.showLabels = e.target.checked; });
+      document.getElementById('ss-ecliptic').addEventListener('change', (e) => {
+        state.showEcliptic = e.target.checked;
+        if (eclipticGrid) eclipticGrid.visible = state.showEcliptic;
+      });
+      const slBloom = document.getElementById('ss-sl-bloom');
+      const inBloom = document.getElementById('ss-in-bloom');
+      slBloom.addEventListener('input', () => { state.bloomStrength = parseFloat(slBloom.value); inBloom.value = state.bloomStrength; });
+      inBloom.addEventListener('input', () => { const v = parseFloat(inBloom.value); if (Number.isFinite(v)) state.bloomStrength = Math.max(0, v); });
+      const slExp = document.getElementById('ss-sl-exp');
+      const inExp = document.getElementById('ss-in-exp');
+      slExp.addEventListener('input', () => { state.exposure = parseFloat(slExp.value); inExp.value = state.exposure; });
+      inExp.addEventListener('input', () => { const v = parseFloat(inExp.value); if (Number.isFinite(v)) state.exposure = Math.max(0.1, v); });
+      return;
+    }
+
+    if (state.viewMode === 'sky') {
+      panelBody.innerHTML = `
+        <div class="equation-box" style="margin-bottom:8px;">
+          <div class="equation-label">HORIZON PROJECTION</div>
+          <div class="equation-math" style="font-size:11px;">
+            sin(Alt) = sin(&delta;)sin(&phi;) + cos(&delta;)cos(&phi;)cos(H)
+          </div>
+        </div>
+        <section class="section">
+          <div class="section-title">Observer Surface World</div>
+          <div class="chip-grid">
+            ${OBS_WORLDS.map((w) => `<button class="chip-btn ${state.obsWorld === w ? 'active' : ''}" data-obsworld="${w}">${w}</button>`).join('')}
+          </div>
+        </section>
+        <section class="section">
+          <div class="section-title">Location &amp; Coordinates</div>
+          <div class="chip-grid" style="margin-bottom:8px;">
+            ${SKY_PRESETS.map((p) => `<button class="chip-btn" data-skypreset="${p.id}">${p.name}</button>`).join('')}
+          </div>
+          <button id="ss-gps-btn" class="icon-btn" style="width:100%;margin-bottom:8px;">Use My GPS Location</button>
+          <div class="param-row">
+            <div class="param-header">
+              <label>Latitude (&deg;)</label>
+              <input type="number" id="ss-in-lat" class="num-input" step="0.1" value="${state.obsLat}" />
+            </div>
+          </div>
+          <div class="param-row">
+            <div class="param-header">
+              <label>Longitude (&deg;)</label>
+              <input type="number" id="ss-in-lon" class="num-input" step="0.1" value="${state.obsLon}" />
+            </div>
+          </div>
+          <div class="param-row">
+            <div class="param-header">
+              <label>Field of View (&deg;)</label>
+              <input type="number" id="ss-in-fov" class="num-input" step="2" value="${state.skyFov}" />
+            </div>
+            <input type="range" id="ss-sl-fov" min="20" max="125" step="1" value="${state.skyFov}" />
+          </div>
+        </section>
+        <section class="section">
+          <div class="section-title">Planetarium Overlays</div>
+          <label class="toggle-row" style="margin-top:0;"><input type="checkbox" id="ss-sky-const" ${state.showConstellations ? 'checked' : ''} /><span>Constellations (88)</span></label>
+          <label class="toggle-row"><input type="checkbox" id="ss-sky-ecl" ${state.showEclipticLine ? 'checked' : ''} /><span>Ecliptic Line</span></label>
+          <label class="toggle-row"><input type="checkbox" id="ss-sky-azg" ${state.showAzGrid ? 'checked' : ''} /><span>Azimuthal Grid</span></label>
+          <label class="toggle-row"><input type="checkbox" id="ss-sky-eqg" ${state.showEqGrid ? 'checked' : ''} /><span>Equatorial Grid</span></label>
+          <label class="toggle-row"><input type="checkbox" id="ss-sky-atmo" ${state.showAtmo ? 'checked' : ''} /><span>Atmosphere Scattering</span></label>
+          <label class="toggle-row"><input type="checkbox" id="ss-sky-hor" ${state.showHorizon ? 'checked' : ''} /><span>Ground Horizon</span></label>
+          <label class="toggle-row"><input type="checkbox" id="ss-sky-night" ${state.nightVision ? 'checked' : ''} /><span>Night Vision Red Mode</span></label>
+        </section>
+      `;
+
+      panelBody.querySelectorAll('[data-obsworld]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.obsWorld = btn.dataset.obsworld;
+          panelBody.querySelectorAll('[data-obsworld]').forEach((b) => b.classList.toggle('active', b.dataset.obsworld === state.obsWorld));
+        });
+      });
+      const inLat = document.getElementById('ss-in-lat');
+      const inLon = document.getElementById('ss-in-lon');
+      panelBody.querySelectorAll('[data-skypreset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const p = SKY_PRESETS.find((x) => x.id === btn.dataset.skypreset);
+          if (p) {
+            state.obsWorld = 'Earth';
+            state.obsLat = p.lat;
+            state.obsLon = p.lon;
+            inLat.value = p.lat;
+            inLon.value = p.lon;
+            panelBody.querySelectorAll('[data-obsworld]').forEach((b) => b.classList.toggle('active', b.dataset.obsworld === 'Earth'));
+          }
+        });
+      });
+      document.getElementById('ss-gps-btn').addEventListener('click', () => {
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition((pos) => {
+          state.obsLat = Number(pos.coords.latitude.toFixed(4));
+          state.obsLon = Number(pos.coords.longitude.toFixed(4));
+          inLat.value = state.obsLat;
+          inLon.value = state.obsLon;
+        });
+      });
+      inLat.addEventListener('input', () => { const v = parseFloat(inLat.value); if (Number.isFinite(v)) state.obsLat = Math.max(-90, Math.min(90, v)); });
+      inLon.addEventListener('input', () => { const v = parseFloat(inLon.value); if (Number.isFinite(v)) state.obsLon = v; });
+      const slFov = document.getElementById('ss-sl-fov');
+      const inFov = document.getElementById('ss-in-fov');
+      slFov.addEventListener('input', () => { state.skyFov = parseFloat(slFov.value); inFov.value = state.skyFov; });
+      inFov.addEventListener('input', () => { const v = parseFloat(inFov.value); if (Number.isFinite(v)) state.skyFov = Math.max(10, Math.min(140, v)); });
+
+      document.getElementById('ss-sky-const').addEventListener('change', (e) => { state.showConstellations = e.target.checked; });
+      document.getElementById('ss-sky-ecl').addEventListener('change', (e) => { state.showEclipticLine = e.target.checked; });
+      document.getElementById('ss-sky-azg').addEventListener('change', (e) => { state.showAzGrid = e.target.checked; });
+      document.getElementById('ss-sky-eqg').addEventListener('change', (e) => { state.showEqGrid = e.target.checked; });
+      document.getElementById('ss-sky-atmo').addEventListener('change', (e) => { state.showAtmo = e.target.checked; });
+      document.getElementById('ss-sky-hor').addEventListener('change', (e) => { state.showHorizon = e.target.checked; });
+      document.getElementById('ss-sky-night').addEventListener('change', (e) => {
+        state.nightVision = e.target.checked;
+        document.body.classList.toggle('night-vision', state.nightVision);
+      });
+      return;
+    }
+
+    panelBody.innerHTML = `
+      <div class="equation-box" style="margin-bottom:8px;">
+        <div class="equation-label">PLANETARY DOSSIER</div>
+        <div class="equation-math" style="font-size:11.5px;">
+          g = G&middot;M / R<sup>2</sup> &bull; v<sub>esc</sub> = &radic;(2GM/R)
+        </div>
+      </div>
+      <section class="section">
+        <div class="section-title">Select Body</div>
+        <div class="chip-grid">
+          ${Object.keys(PLANET_DOSSIERS).map((k) => `<button class="chip-btn ${state.dictBodyId === k ? 'active' : ''}" data-dictpanel="${k}">${PLANET_DOSSIERS[k].name}</button>`).join('')}
+        </div>
+      </section>
+    `;
+    panelBody.querySelectorAll('[data-dictpanel]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        renderDictionary(btn.dataset.dictpanel);
+        panelBody.querySelectorAll('[data-dictpanel]').forEach((b) => b.classList.toggle('active', b.dataset.dictpanel === state.dictBodyId));
+      });
+    });
+  }
+
+  function switchViewMode(mode) {
+    state.viewMode = mode;
+    if (els.viewBar) {
+      els.viewBar.querySelectorAll('[data-ssmode]').forEach((b) => b.classList.toggle('active', b.dataset.ssmode === mode));
+    }
+    if (els.skyCanvas) els.skyCanvas.classList.toggle('hidden', mode !== 'sky');
+    if (els.dictOverlay) els.dictOverlay.classList.toggle('hidden', mode !== 'dict');
+    if (els.labelLayer) els.labelLayer.classList.toggle('hidden', mode !== 'orbit' || !state.showLabels);
+    if (mode !== 'sky') {
+      document.body.classList.remove('night-vision');
+      if (els.skyInfo) els.skyInfo.classList.add('hidden');
+    } else if (state.nightVision) {
+      document.body.classList.add('night-vision');
+    }
+    if (mode === 'dict') renderDictionary(state.dictBodyId);
+    renderPanelForMode();
+  }
+
+  function updateHUD(fps) {
+    if (!els.hudBody) return;
     const jd = dateToJulian(new Date(state.simDateMs));
-    els.hudBody.textContent = state.selectedId;
-    els.hudDist.textContent = `${distAU.toFixed(3)} AU`;
-    els.hudVel.textContent = `${velKms.toFixed(1)} km/s`;
+    if (state.viewMode === 'sky') {
+      els.hudBody.textContent = state.obsWorld;
+      els.hudDist.textContent = `${state.obsLat.toFixed(2)}°, ${state.obsLon.toFixed(2)}°`;
+      els.hudVel.textContent = `Az ${Math.round(state.skyAz)}° / Alt ${Math.round(state.skyAlt)}°`;
+    } else {
+      const entry = bodyMeshes.get(state.selectedId);
+      let distAU = 0;
+      let velKms = 0;
+      if (entry && entry.lastHelio) {
+        distAU = Math.hypot(entry.lastHelio.x, entry.lastHelio.y, entry.lastHelio.z);
+        if (distAU > 1e-4 && entry.data.a > 0) {
+          velKms = 29.78 * Math.sqrt(Math.max(0, 2 / distAU - 1 / entry.data.a));
+        }
+      }
+      els.hudBody.textContent = state.selectedId;
+      els.hudDist.textContent = `${distAU.toFixed(3)} AU`;
+      els.hudVel.textContent = `${velKms.toFixed(1)} km/s`;
+    }
     els.hudJd.textContent = `JD ${jd.toFixed(2)}`;
     if (fps !== null) els.hudFps.textContent = `${Math.round(fps)}`;
     if (els.tmDate) {
@@ -689,7 +1543,16 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
       fpsFrames = 0;
     }
 
-    updateScene(dt);
+    if (state.playing) {
+      const dir = state.reverse ? -1 : 1;
+      state.simDateMs += dt * state.speedSecPerSec * 1000 * dir;
+    }
+
+    if (state.viewMode === 'sky') {
+      renderSkyView();
+    } else {
+      updateScene(dt);
+    }
     updateHUD(currentFps);
     rafId = requestAnimationFrame(frame);
   }
@@ -780,59 +1643,52 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     }
     tmDock.classList.remove('hidden');
 
-    panelBody.innerHTML = `
-      <div class="equation-box" style="margin-bottom:8px;">
-        <div class="equation-label">KEPLERIAN ORBIT</div>
-        <div class="equation-math" style="font-size:11.5px;">
-          r(t) = a(1 - e<sup>2</sup>) / (1 + e&middot;cos &nu;)
-        </div>
-      </div>
+    let viewBar = document.getElementById('ss-view-bar');
+    if (!viewBar) {
+      viewBar = document.createElement('div');
+      viewBar.id = 'ss-view-bar';
+      viewBar.className = 'ss-view-bar';
+      viewBar.innerHTML = `
+        <button class="ss-view-btn active" data-ssmode="orbit">Space Orbit</button>
+        <button class="ss-view-btn" data-ssmode="sky">Surface Sky View</button>
+        <button class="ss-view-btn" data-ssmode="dict">Planet Dictionary</button>
+      `;
+      document.body.appendChild(viewBar);
+    }
+    viewBar.classList.remove('hidden');
 
-      <section class="section">
-        <div class="section-title">Focus Body</div>
-        <div class="chip-grid">
-          ${BODY_DATA.map((b) => `<button class="chip-btn ${state.selectedId === b.id ? 'active' : ''}" data-ssbody="${b.id}">${b.name}</button>`).join('')}
-        </div>
-      </section>
+    let skyCanvas = document.getElementById('ss-sky-canvas');
+    if (!skyCanvas) {
+      skyCanvas = document.createElement('canvas');
+      skyCanvas.id = 'ss-sky-canvas';
+      skyCanvas.className = 'hidden';
+      document.body.appendChild(skyCanvas);
+    }
 
-      <section class="section">
-        <div class="section-title">Scale &amp; Visuals</div>
-        <label class="toggle-row" style="margin-top:0;">
-          <input type="checkbox" id="ss-logscale" ${state.logScale ? 'checked' : ''} />
-          <span>Logarithmic / Orrery Scale</span>
-        </label>
-        <label class="toggle-row">
-          <input type="checkbox" id="ss-orbits" ${state.showOrbits ? 'checked' : ''} />
-          <span>Orbit Paths</span>
-        </label>
-        <label class="toggle-row">
-          <input type="checkbox" id="ss-labels-tog" ${state.showLabels ? 'checked' : ''} />
-          <span>Planet Labels</span>
-        </label>
-        <label class="toggle-row">
-          <input type="checkbox" id="ss-ecliptic" ${state.showEcliptic ? 'checked' : ''} />
-          <span>Ecliptic Plane Grid</span>
-        </label>
-      </section>
+    let skyInfo = document.getElementById('ss-sky-info');
+    if (!skyInfo) {
+      skyInfo = document.createElement('div');
+      skyInfo.id = 'ss-sky-info';
+      skyInfo.className = 'ss-sky-info hidden';
+      document.body.appendChild(skyInfo);
+    }
 
-      <section class="section">
-        <div class="section-title">HDR Post-Processing</div>
-        <div class="param-row">
-          <div class="param-header">
-            <label>Bloom Intensity</label>
-            <input type="number" id="ss-in-bloom" class="num-input" step="0.05" value="${state.bloomStrength}" />
-          </div>
-          <input type="range" id="ss-sl-bloom" min="0" max="2.0" step="0.05" value="${state.bloomStrength}" />
-        </div>
-        <div class="param-row">
-          <div class="param-header">
-            <label>Exposure</label>
-            <input type="number" id="ss-in-exp" class="num-input" step="0.05" value="${state.exposure}" />
-          </div>
-          <input type="range" id="ss-sl-exp" min="0.3" max="2.5" step="0.05" value="${state.exposure}" />
-        </div>
-      </section>
-    `;
+    let dictOverlay = document.getElementById('ss-dict-overlay');
+    if (!dictOverlay) {
+      dictOverlay = document.createElement('div');
+      dictOverlay.id = 'ss-dict-overlay';
+      dictOverlay.className = 'ss-dict-overlay hidden';
+      document.body.appendChild(dictOverlay);
+    }
+
+    let lightbox = document.getElementById('ss-lightbox');
+    if (!lightbox) {
+      lightbox = document.createElement('div');
+      lightbox.id = 'ss-lightbox';
+      lightbox.className = 'ss-lightbox hidden';
+      lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.classList.add('hidden'); });
+      document.body.appendChild(lightbox);
+    }
 
     hud.innerHTML = `
       <div class="hud-item">
@@ -864,6 +1720,11 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     els = {
       labelLayer,
       tmDock,
+      viewBar,
+      skyCanvas,
+      skyInfo,
+      dictOverlay,
+      lightbox,
       tmDate: document.getElementById('tm-date'),
       tmPlay: document.getElementById('tm-play'),
       tmRev: document.getElementById('tm-rev'),
@@ -876,63 +1737,68 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
       hudFps: document.getElementById('hud-ss-fps'),
     };
 
-    panelBody.querySelectorAll('[data-ssbody]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        focusBody(btn.dataset.ssbody);
-        panelBody.querySelectorAll('[data-ssbody]').forEach((b) => b.classList.toggle('active', b.dataset.ssbody === state.selectedId));
-      });
+    viewBar.querySelectorAll('[data-ssmode]').forEach((btn) => {
+      addListener(btn, 'click', () => switchViewMode(btn.dataset.ssmode));
     });
 
-    document.getElementById('ss-logscale').addEventListener('change', (e) => {
-      state.logScale = e.target.checked;
-      for (const o of orbitLines) {
-        const pts = [];
-        for (let s = 0; s <= 128; s++) {
-          const ang = (s / 128) * Math.PI * 2;
-          const sc = scaleHelioPos({ x: Math.cos(ang) * o.body.a, y: Math.sin(ang) * o.body.a, z: 0 });
-          pts.push(new THREE.Vector3(sc.x, sc.y, sc.z));
+    let skyDragging = false;
+    let skyMoved = false;
+    let skyLastX = 0;
+    let skyLastY = 0;
+    addListener(skyCanvas, 'pointerdown', (e) => {
+      skyDragging = true;
+      skyMoved = false;
+      skyLastX = e.clientX;
+      skyLastY = e.clientY;
+    });
+    addListener(window, 'pointermove', (e) => {
+      if (!skyDragging || state.viewMode !== 'sky') return;
+      const dx = e.clientX - skyLastX;
+      const dy = e.clientY - skyLastY;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) skyMoved = true;
+      skyLastX = e.clientX;
+      skyLastY = e.clientY;
+      const degPerPx = state.skyFov / Math.max(400, window.innerHeight);
+      state.skyAz = (state.skyAz - dx * degPerPx + 360) % 360;
+      state.skyAlt = Math.max(-75, Math.min(89, state.skyAlt + dy * degPerPx));
+    });
+    addListener(window, 'pointerup', () => { skyDragging = false; });
+    addListener(skyCanvas, 'wheel', (e) => {
+      e.preventDefault();
+      state.skyFov = Math.max(15, Math.min(130, state.skyFov + e.deltaY * 0.04));
+      const slFov = document.getElementById('ss-sl-fov');
+      const inFov = document.getElementById('ss-in-fov');
+      if (slFov) slFov.value = Math.round(state.skyFov);
+      if (inFov) inFov.value = Math.round(state.skyFov);
+    }, { passive: false });
+    addListener(skyCanvas, 'click', (e) => {
+      if (skyMoved) return;
+      let best = null;
+      let bestDist = 26;
+      for (const t of skyTargets) {
+        const d = Math.hypot(e.clientX - t.x, e.clientY - t.y);
+        if (d < bestDist && d <= t.r + 12) {
+          bestDist = d;
+          best = t;
         }
-        o.line.geometry.setFromPoints(pts);
       }
+      state.selectedSkyObj = best;
+      renderSkyInfoCard();
     });
 
-    document.getElementById('ss-orbits').addEventListener('change', (e) => {
-      state.showOrbits = e.target.checked;
-      orbitLines.forEach((o) => { o.line.visible = state.showOrbits; });
-    });
-
-    document.getElementById('ss-labels-tog').addEventListener('change', (e) => {
-      state.showLabels = e.target.checked;
-    });
-
-    document.getElementById('ss-ecliptic').addEventListener('change', (e) => {
-      state.showEcliptic = e.target.checked;
-      if (eclipticGrid) eclipticGrid.visible = state.showEcliptic;
-    });
-
-    const slBloom = document.getElementById('ss-sl-bloom');
-    const inBloom = document.getElementById('ss-in-bloom');
-    slBloom.addEventListener('input', () => { state.bloomStrength = parseFloat(slBloom.value); inBloom.value = state.bloomStrength; });
-    inBloom.addEventListener('input', () => { const v = parseFloat(inBloom.value); if (Number.isFinite(v)) state.bloomStrength = Math.max(0, v); });
-
-    const slExp = document.getElementById('ss-sl-exp');
-    const inExp = document.getElementById('ss-in-exp');
-    slExp.addEventListener('input', () => { state.exposure = parseFloat(slExp.value); inExp.value = state.exposure; });
-    inExp.addEventListener('input', () => { const v = parseFloat(inExp.value); if (Number.isFinite(v)) state.exposure = Math.max(0.1, v); });
-
-    els.tmNow.addEventListener('click', () => { state.simDateMs = Date.now(); });
-    els.tmPlay.addEventListener('click', () => {
+    addListener(els.tmNow, 'click', () => { state.simDateMs = Date.now(); });
+    addListener(els.tmPlay, 'click', () => {
       state.playing = !state.playing;
       els.tmPlay.textContent = state.playing ? 'Pause' : 'Play';
     });
-    els.tmRev.addEventListener('click', () => {
+    addListener(els.tmRev, 'click', () => {
       state.reverse = !state.reverse;
       els.tmRev.style.color = state.reverse ? 'var(--accent)' : '';
     });
-    els.tmSpeed.addEventListener('change', () => {
+    addListener(els.tmSpeed, 'change', () => {
       state.speedSecPerSec = parseFloat(els.tmSpeed.value);
     });
-    els.tmDate.addEventListener('change', () => {
+    addListener(els.tmDate, 'change', () => {
       const ms = Date.parse(els.tmDate.value);
       if (Number.isFinite(ms)) state.simDateMs = ms;
     });
@@ -953,6 +1819,7 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     addListener(window, 'resize', handleResize);
 
     initThree();
+    switchViewMode(state.viewMode);
     updateHUD(currentFps);
     lastTime = performance.now();
     rafId = requestAnimationFrame(frame);
@@ -968,6 +1835,17 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     if (labelLayer) labelLayer.classList.add('hidden');
     const tmDock = document.getElementById('ss-time-dock');
     if (tmDock) tmDock.classList.add('hidden');
+    const viewBar = document.getElementById('ss-view-bar');
+    if (viewBar) viewBar.classList.add('hidden');
+    const skyCanvas = document.getElementById('ss-sky-canvas');
+    if (skyCanvas) skyCanvas.classList.add('hidden');
+    const skyInfo = document.getElementById('ss-sky-info');
+    if (skyInfo) skyInfo.classList.add('hidden');
+    const dictOverlay = document.getElementById('ss-dict-overlay');
+    if (dictOverlay) dictOverlay.classList.add('hidden');
+    const lightbox = document.getElementById('ss-lightbox');
+    if (lightbox) lightbox.classList.add('hidden');
+    document.body.classList.remove('night-vision');
     cleanupFns.forEach((fn) => fn());
     cleanupFns = [];
     canvas.classList.add('hidden');

@@ -168,6 +168,29 @@ try {
     }
     console.log('solarsystem screenshot bytes:', ssShot.length);
 
+    await page.locator('.ss-view-btn[data-ssmode="sky"]').click({ force: true });
+    await page.waitForFunction(() => {
+        const c = document.querySelector('#ss-sky-canvas');
+        return c && c.dataset.ready === '1' && !c.classList.contains('hidden');
+    }, null, { timeout: 10000 });
+    await page.waitForTimeout(300);
+    const skyShot = await page.screenshot({ path: 'verify-skyview.png' });
+    if (skyShot.length < 40000) {
+        errors.push(`RENDER: Sky View screenshot looks blank/solid (${skyShot.length} bytes)`);
+    }
+    console.log('skyview screenshot bytes:', skyShot.length);
+
+    await page.locator('.ss-view-btn[data-ssmode="dict"]').click({ force: true });
+    await page.waitForFunction(() => {
+        const cards = document.querySelectorAll('.ss-nasa-card');
+        return cards.length > 0;
+    }, null, { timeout: 30000 });
+    const nasaCount = await page.locator('.ss-nasa-card').count();
+    console.log('planet dictionary NASA images loaded:', nasaCount);
+    if (nasaCount === 0) {
+        errors.push('NASA: Planet Dictionary loaded 0 NASA images');
+    }
+
     console.log('Canvas:', JSON.stringify(canvasInfo));
     console.log('Screenshot bytes:', shot.length);
     console.log('Fourier canvas:', JSON.stringify(fourierCanvasInfo));

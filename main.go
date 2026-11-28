@@ -16,6 +16,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/orbit", handler.Handler)
+	mux.HandleFunc("/api/nasa", handler.NasaHandler)
 	mux.Handle("/", http.FileServer(http.Dir("public")))
 
 	addr := ":" + port

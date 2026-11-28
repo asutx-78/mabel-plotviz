@@ -3,12 +3,19 @@ import { createFourierModule } from './modules/fourier.js';
 import { createCollatzModule } from './modules/collatz.js';
 import { createBlackHoleModule } from './modules/blackhole.js';
 import { createMilkyWayModule } from './modules/milkyway.js';
+import { createRiemannModule } from './modules/riemann.js';
+import { createNewtonModule } from './modules/newton.js';
+import { createLogisticModule } from './modules/logistic.js';
 
 const glCanvas = document.getElementById('gl-canvas');
 const fourierCanvas = document.getElementById('fourier-canvas');
 const collatzCanvas = document.getElementById('collatz-canvas');
 const bhCanvas = document.getElementById('bh-canvas');
 const mwCanvas = document.getElementById('mw-canvas');
+const riemannCanvas = document.getElementById('riemann-canvas');
+const riemannGlCanvas = document.getElementById('riemann-gl-canvas');
+const newtonCanvas = document.getElementById('newton-canvas');
+const logisticCanvas = document.getElementById('logistic-canvas');
 const panel = document.getElementById('control-panel');
 const panelTitle = document.getElementById('panel-title');
 const panelBody = document.getElementById('panel-body');
@@ -31,6 +38,9 @@ const registry = [
   { id: 'collatz', name: 'Collatz Conjecture', mod: createCollatzModule({ canvas: collatzCanvas, panelBody, hud }) },
   { id: 'blackhole', name: 'Black Hole', mod: createBlackHoleModule({ canvas: bhCanvas, panelBody, hud }) },
   { id: 'milkyway', name: 'Milky Way', mod: createMilkyWayModule({ canvas: mwCanvas, panelBody, hud }) },
+  { id: 'riemann', name: 'Riemann Zeta', mod: createRiemannModule({ canvas: riemannCanvas, glCanvas: riemannGlCanvas, panelBody, hud }) },
+  { id: 'newton', name: 'Newton Fractals', mod: createNewtonModule({ canvas: newtonCanvas, panelBody, hud }) },
+  { id: 'logistic', name: 'Logistic Map', mod: createLogisticModule({ canvas: logisticCanvas, panelBody, hud }) },
 ];
 
 let activeEntry = null;

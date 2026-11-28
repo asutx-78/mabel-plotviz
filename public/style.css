@@ -38,7 +38,11 @@ body {
 #fourier-canvas,
 #collatz-canvas,
 #bh-canvas,
-#mw-canvas {
+#mw-canvas,
+#riemann-canvas,
+#riemann-gl-canvas,
+#newton-canvas,
+#logistic-canvas {
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -49,14 +53,22 @@ body {
 #gl-canvas,
 #collatz-canvas,
 #bh-canvas,
-#mw-canvas {
+#mw-canvas,
+#riemann-canvas,
+#riemann-gl-canvas,
+#newton-canvas,
+#logistic-canvas {
   cursor: grab;
 }
 
 #gl-canvas:active,
 #collatz-canvas:active,
 #bh-canvas:active,
-#mw-canvas:active {
+#mw-canvas:active,
+#riemann-canvas:active,
+#riemann-gl-canvas:active,
+#newton-canvas:active,
+#logistic-canvas:active {
   cursor: grabbing;
 }
 
@@ -248,8 +260,36 @@ body.zen-mode .zen-btn:hover {
   box-shadow: 0 0 8px #38bdf8;
 }
 
-body.zen-mode .solar-marker {
+body.zen-mode .solar-marker,
+body.zen-mode .handles-layer {
   opacity: 0;
+  pointer-events: none;
+}
+
+.handles-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+}
+
+.root-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  border: 2px solid #07080c;
+  box-shadow: 0 0 12px rgba(232, 184, 75, 0.9);
+  pointer-events: auto;
+  cursor: move;
+  transition: transform 0.02s linear;
+}
+
+.root-handle:hover {
+  background: var(--accent);
 }
 
 /* Right Glassmorphic Floating Control Panel */

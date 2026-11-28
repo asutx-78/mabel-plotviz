@@ -122,6 +122,28 @@ try {
         errors.push(`RENDER: Milky Way screenshot looks blank/solid (${mwShot.length} bytes)`);
     }
 
+    for (const [id, cid, shotName] of [
+        ['riemann', '#riemann-canvas', 'verify-riemann.png'],
+        ['newton', '#newton-canvas', 'verify-newton.png'],
+        ['logistic', '#logistic-canvas', 'verify-logistic.png'],
+    ]) {
+        await page.locator('#module-pill').click({ force: true });
+        await page.locator(`.module-item[data-module="${id}"]`).click({ force: true });
+        await page.waitForTimeout(700);
+        const info = await page.evaluate((sel) => {
+            const c = document.querySelector(sel);
+            return c ? { width: c.width, height: c.height } : null;
+        }, cid);
+        if (!info || info.width === 0 || info.height === 0) {
+            errors.push(`${id.toUpperCase()}: Missing or zero-sized canvas`);
+        }
+        const s = await page.screenshot({ path: shotName });
+        if (s.length < 20000) {
+            errors.push(`RENDER: ${id} screenshot looks blank/solid (${s.length} bytes)`);
+        }
+        console.log(`${id} screenshot bytes:`, s.length);
+    }
+
     console.log('Canvas:', JSON.stringify(canvasInfo));
     console.log('Screenshot bytes:', shot.length);
     console.log('Fourier canvas:', JSON.stringify(fourierCanvasInfo));
@@ -138,7 +160,7 @@ try {
         console.error('FAILED:\n' + errors.join('\n'));
         process.exitCode = 1;
     } else {
-        console.log('PASSED: Zero errors and all 5 modules rendered.');
+        console.log('PASSED: Zero errors and all 8 modules rendered.');
     }
 } finally {
     await browser.close();

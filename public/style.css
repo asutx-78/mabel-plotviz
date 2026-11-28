@@ -47,7 +47,9 @@ body {
 #nn-canvas,
 #sde-canvas,
 #orb-canvas,
-#ss-canvas {
+#ss-canvas,
+#chakra-canvas,
+#chakra-gl-canvas {
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -1539,6 +1541,91 @@ input[type="range"].audio-vol {
 
 .audio-warmth-btn.active {
   color: var(--cyan);
+}
+
+.chakra-spine {
+  position: fixed;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  background: rgba(12, 16, 26, 0.72);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+}
+
+.chakra-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 5px 8px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  text-align: left;
+}
+
+.chakra-node:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+
+.chakra-node.active {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text);
+}
+
+.chakra-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.chakra-node-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chakra-node-label small {
+  color: var(--muted);
+  font-size: 10px;
+  margin-left: 3px;
+}
+
+.chakra-badge {
+  margin-left: auto;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #bae6fd;
+}
+
+.chakra-breath-cue {
+  position: fixed;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  padding: 6px 16px;
+  border-radius: 99px;
+  background: rgba(12, 16, 26, 0.78);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--text);
 }
 
 @media (max-width: 980px) {

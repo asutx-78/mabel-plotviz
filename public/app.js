@@ -12,6 +12,7 @@ import { createNeuralModule } from './modules/neural.js';
 import { createStochasticModule } from './modules/stochastic.js';
 import { createOrbitalsModule } from './modules/orbitals.js';
 import { createSolarSystemModule } from './modules/solarsystem.js';
+import { createChakraModule } from './modules/chakra.js';
 
 const glCanvas = document.getElementById('gl-canvas');
 const fourierCanvas = document.getElementById('fourier-canvas');
@@ -27,6 +28,8 @@ const nnCanvas = document.getElementById('nn-canvas');
 const sdeCanvas = document.getElementById('sde-canvas');
 const orbCanvas = document.getElementById('orb-canvas');
 const ssCanvas = document.getElementById('ss-canvas');
+const chakraCanvas = document.getElementById('chakra-canvas');
+const chakraGlCanvas = document.getElementById('chakra-gl-canvas');
 const panel = document.getElementById('control-panel');
 const panelTitle = document.getElementById('panel-title');
 const panelBody = document.getElementById('panel-body');
@@ -59,6 +62,7 @@ const registry = [
   { id: 'stochastic', name: 'Stochastic SDE', mod: createStochasticModule({ canvas: sdeCanvas, panelBody, hud }) },
   { id: 'orbitals', name: 'Atomic Orbitals', mod: createOrbitalsModule({ canvas: orbCanvas, panelBody, hud }) },
   { id: 'solarsystem', name: 'Solar System', mod: createSolarSystemModule({ canvas: ssCanvas, panelBody, hud }) },
+  { id: 'chakra', name: 'Chakra Sadhana', mod: createChakraModule({ canvas: chakraCanvas, glCanvas: chakraGlCanvas, panelBody, hud }) },
 ];
 
 let activeEntry = null;

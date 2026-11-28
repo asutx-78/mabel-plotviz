@@ -207,6 +207,33 @@ try {
         errors.push('NASA: Planet Dictionary loaded 0 NASA images');
     }
 
+    await page.locator('#module-pill').click({ force: true });
+    await page.locator('.module-item[data-module="chakra"]').click({ force: true });
+    await page.waitForFunction(() => {
+        const c = document.querySelector('#chakra-canvas');
+        return c && c.dataset.ready === '1';
+    }, null, { timeout: 10000 });
+    await page.locator('.chakra-node[data-chakra="heart"]').click({ force: true });
+    await page.locator('#ch-play-btn').click({ force: true });
+    await page.waitForTimeout(350);
+    const mandalaShot = await page.screenshot({ path: 'verify-chakra.png' });
+    if (mandalaShot.length < 30000) {
+        errors.push(`RENDER: Chakra Mandala screenshot looks blank (${mandalaShot.length} bytes)`);
+    }
+    console.log('chakra mandala screenshot bytes:', mandalaShot.length);
+
+    await page.locator('.chip-btn[data-vis="cymatics"]').click({ force: true });
+    await page.waitForFunction(() => {
+        const c = document.querySelector('#chakra-gl-canvas');
+        return c && c.dataset.ready === '1' && !c.classList.contains('hidden');
+    }, null, { timeout: 10000 });
+    await page.waitForTimeout(250);
+    const cymaticsShot = await page.screenshot({ path: 'verify-chakra-cymatics.png' });
+    if (cymaticsShot.length < 30000) {
+        errors.push(`RENDER: Chakra Cymatics screenshot looks blank (${cymaticsShot.length} bytes)`);
+    }
+    console.log('chakra cymatics screenshot bytes:', cymaticsShot.length);
+
     console.log('Canvas:', JSON.stringify(canvasInfo));
     console.log('Screenshot bytes:', shot.length);
     console.log('Fourier canvas:', JSON.stringify(fourierCanvasInfo));

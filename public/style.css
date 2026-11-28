@@ -42,7 +42,10 @@ body {
 #riemann-canvas,
 #riemann-gl-canvas,
 #newton-canvas,
-#logistic-canvas {
+#logistic-canvas,
+#pa-canvas,
+#nn-canvas,
+#sde-canvas {
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -290,6 +293,21 @@ body.zen-mode .handles-layer {
 
 .root-handle:hover {
   background: var(--accent);
+}
+
+.pip-inset {
+  position: fixed;
+  left: 18px;
+  bottom: 66px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  z-index: 15;
+  pointer-events: none;
+}
+
+body.zen-mode .pip-inset {
+  opacity: 0;
 }
 
 /* Right Glassmorphic Floating Control Panel */

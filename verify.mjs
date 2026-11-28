@@ -126,6 +126,9 @@ try {
         ['riemann', '#riemann-canvas', 'verify-riemann.png'],
         ['newton', '#newton-canvas', 'verify-newton.png'],
         ['logistic', '#logistic-canvas', 'verify-logistic.png'],
+        ['phasedarray', '#pa-canvas', 'verify-phasedarray.png'],
+        ['neural', '#nn-canvas', 'verify-neural.png'],
+        ['stochastic', '#sde-canvas', 'verify-stochastic.png'],
     ]) {
         await page.locator('#module-pill').click({ force: true });
         await page.locator(`.module-item[data-module="${id}"]`).click({ force: true });
@@ -160,7 +163,7 @@ try {
         console.error('FAILED:\n' + errors.join('\n'));
         process.exitCode = 1;
     } else {
-        console.log('PASSED: Zero errors and all 8 modules rendered.');
+        console.log('PASSED: Zero errors and all 11 modules rendered.');
     }
 } finally {
     await browser.close();

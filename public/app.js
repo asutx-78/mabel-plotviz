@@ -6,6 +6,9 @@ import { createMilkyWayModule } from './modules/milkyway.js';
 import { createRiemannModule } from './modules/riemann.js';
 import { createNewtonModule } from './modules/newton.js';
 import { createLogisticModule } from './modules/logistic.js';
+import { createPhasedArrayModule } from './modules/phasedarray.js';
+import { createNeuralModule } from './modules/neural.js';
+import { createStochasticModule } from './modules/stochastic.js';
 
 const glCanvas = document.getElementById('gl-canvas');
 const fourierCanvas = document.getElementById('fourier-canvas');
@@ -16,6 +19,9 @@ const riemannCanvas = document.getElementById('riemann-canvas');
 const riemannGlCanvas = document.getElementById('riemann-gl-canvas');
 const newtonCanvas = document.getElementById('newton-canvas');
 const logisticCanvas = document.getElementById('logistic-canvas');
+const paCanvas = document.getElementById('pa-canvas');
+const nnCanvas = document.getElementById('nn-canvas');
+const sdeCanvas = document.getElementById('sde-canvas');
 const panel = document.getElementById('control-panel');
 const panelTitle = document.getElementById('panel-title');
 const panelBody = document.getElementById('panel-body');
@@ -41,6 +47,9 @@ const registry = [
   { id: 'riemann', name: 'Riemann Zeta', mod: createRiemannModule({ canvas: riemannCanvas, glCanvas: riemannGlCanvas, panelBody, hud }) },
   { id: 'newton', name: 'Newton Fractals', mod: createNewtonModule({ canvas: newtonCanvas, panelBody, hud }) },
   { id: 'logistic', name: 'Logistic Map', mod: createLogisticModule({ canvas: logisticCanvas, panelBody, hud }) },
+  { id: 'phasedarray', name: 'Phased Array', mod: createPhasedArrayModule({ canvas: paCanvas, panelBody, hud }) },
+  { id: 'neural', name: 'Neural Boundary', mod: createNeuralModule({ canvas: nnCanvas, panelBody, hud }) },
+  { id: 'stochastic', name: 'Stochastic SDE', mod: createStochasticModule({ canvas: sdeCanvas, panelBody, hud }) },
 ];
 
 let activeEntry = null;

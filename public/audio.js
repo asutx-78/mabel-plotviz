@@ -1,440 +1,449 @@
-const PLANET_FREQS = {
-  Mercury: 141.27,
-  Venus: 221.23,
-  Earth: 136.1,
-  Mars: 144.72,
-  Pluto: 140.25,
-  Ceres: 172.06,
-  Moon: 210.42,
-  Titan: 183.58,
-  Europa: 194.18,
-  Phobos: 158.0,
-  Deimos: 168.0,
-  Io: 176.0,
-  Ganymede: 164.0,
-  Callisto: 152.0,
-  Enceladus: 204.0,
-  Titania: 190.0,
-  Triton: 178.0,
-  Charon: 148.0,
-};
+const CHORDS_SNOWFALL = [
+  { root: 98.0, notes: [196.0, 233.08, 293.66, 349.23], melody: [392.0, 466.16, 587.33, 698.46, 783.99] },
+  { root: 73.42, notes: [146.83, 174.61, 220.0, 261.63], melody: [349.23, 440.0, 523.25, 659.25, 587.33] },
+  { root: 87.31, notes: [174.61, 220.0, 261.63, 329.63], melody: [392.0, 440.0, 523.25, 659.25, 783.99] },
+  { root: 116.54, notes: [233.08, 293.66, 349.23, 440.0], melody: [466.16, 587.33, 698.46, 880.0, 783.99] },
+];
 
-const GAS_GIANTS = {
-  Jupiter: { band: 680, sweep: 380, rate: 0.28, q: 6.0, f1: 144, f2: 216, hum: 0.28 },
-  Saturn: { band: 920, sweep: 420, rate: 0.19, q: 7.5, f1: 192, f2: 288, hum: 0.24 },
-  Uranus: { band: 1180, sweep: 340, rate: 0.22, q: 6.5, f1: 256, f2: 384, hum: 0.18 },
-  Neptune: { band: 540, sweep: 310, rate: 0.33, q: 5.5, f1: 162, f2: 243, hum: 0.26 },
-};
+const CHORDS_COSMOS = [
+  { root: 65.41, notes: [130.81, 196.0, 293.66, 466.16], melody: [587.33, 783.99, 932.33, 1174.66] },
+  { root: 87.31, notes: [174.61, 261.63, 392.0, 622.25], melody: [523.25, 783.99, 1046.5, 1174.66] },
+  { root: 73.42, notes: [146.83, 220.0, 329.63, 523.25], melody: [440.0, 659.25, 880.0, 1046.5] },
+  { root: 98.0, notes: [196.0, 293.66, 440.0, 659.25], melody: [587.33, 880.0, 1174.66, 1318.51] },
+];
 
-function createAudioEngine() {
-  const state = {
-    muted: true,
-    masterVolume: 0.55,
-    ambienceEnabled: true,
-    sfxEnabled: true,
-    ducked: false,
-    contextModule: 'mandelbrot',
-    solar: { mode: 'orbit', bodyId: 'Sun', obsWorld: 'Earth' },
-  };
+function createReverbIR(ctx, seconds = 4.2, decay = 2.6) {
+  const rate = ctx.sampleRate;
+  const len = Math.floor(rate * seconds);
+  const buf = ctx.createBuffer(2, len, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buf.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const env = Math.pow(1 - i / len, decay);
+      const white = Math.random() * 2 - 1;
+      lp = lp * 0.72 + white * 0.28;
+      data[i] = lp * env;
+    }
+  }
+  return buf;
+}
 
-  let ctx = null;
-  let masterGain = null;
-  let ambienceBus = null;
-  let sfxBus = null;
-  let spaceBus = null;
-
-  let spaceNodes = null;
-  let ui = {};
-
-  function buildNoiseBuffer(audioCtx) {
-    const len = audioCtx.sampleRate * 2;
-    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-    const data = buf.getChannelData(0);
+function createPinkNoiseBuffer(ctx, seconds = 4) {
+  const rate = ctx.sampleRate;
+  const len = Math.floor(rate * seconds);
+  const buf = ctx.createBuffer(2, len, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const out = buf.getChannelData(ch);
     let b0 = 0;
     let b1 = 0;
     let b2 = 0;
+    let b3 = 0;
+    let b4 = 0;
+    let b5 = 0;
+    let b6 = 0;
     for (let i = 0; i < len; i++) {
       const white = Math.random() * 2 - 1;
-      b0 = 0.99765 * b0 + white * 0.099046;
-      b1 = 0.963 * b1 + white * 0.2965164;
-      b2 = 0.57 * b2 + white * 1.0526913;
-      data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.12;
-    }
-    return buf;
-  }
-
-  function ensureContext() {
-    if (ctx) return true;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return false;
-
-    ctx = new AudioCtx();
-    masterGain = ctx.createGain();
-    masterGain.gain.value = 0;
-    masterGain.connect(ctx.destination);
-
-    ambienceBus = ctx.createGain();
-    ambienceBus.gain.value = 1;
-    ambienceBus.connect(masterGain);
-
-    sfxBus = ctx.createGain();
-    sfxBus.gain.value = 0.85;
-    sfxBus.connect(masterGain);
-
-    spaceBus = ctx.createGain();
-    spaceBus.gain.value = 0;
-    spaceBus.connect(masterGain);
-
-    const padFilter = ctx.createBiquadFilter();
-    padFilter.type = 'lowpass';
-    padFilter.frequency.value = 420;
-    padFilter.Q.value = 0.9;
-
-    const padPanner = ctx.createStereoPanner();
-    padPanner.pan.value = 0;
-    padFilter.connect(padPanner);
-    padPanner.connect(ambienceBus);
-
-    const filterLfo = ctx.createOscillator();
-    filterLfo.frequency.value = 0.07;
-    const filterLfoGain = ctx.createGain();
-    filterLfoGain.gain.value = 210;
-    filterLfo.connect(filterLfoGain);
-    filterLfoGain.connect(padFilter.frequency);
-    filterLfo.start();
-
-    const panLfo = ctx.createOscillator();
-    panLfo.frequency.value = 0.045;
-    const panLfoGain = ctx.createGain();
-    panLfoGain.gain.value = 0.35;
-    panLfo.connect(panLfoGain);
-    panLfoGain.connect(padPanner.pan);
-    panLfo.start();
-
-    const padNotes = [
-      { freq: 108, type: 'sine', detune: -4, gain: 0.16 },
-      { freq: 162, type: 'triangle', detune: 3, gain: 0.09 },
-      { freq: 216, type: 'sine', detune: -3, gain: 0.11 },
-      { freq: 324, type: 'sine', detune: 5, gain: 0.06 },
-      { freq: 432, type: 'triangle', detune: -5, gain: 0.04 },
-    ];
-    for (const n of padNotes) {
-      const osc = ctx.createOscillator();
-      osc.type = n.type;
-      osc.frequency.value = n.freq;
-      osc.detune.value = n.detune;
-      const g = ctx.createGain();
-      g.gain.value = n.gain;
-      osc.connect(g);
-      g.connect(padFilter);
-      osc.start();
-    }
-
-    const humOsc1 = ctx.createOscillator();
-    humOsc1.type = 'sine';
-    humOsc1.frequency.value = 54;
-    const humOsc2 = ctx.createOscillator();
-    humOsc2.type = 'sine';
-    humOsc2.frequency.value = 81;
-    const humFilter = ctx.createBiquadFilter();
-    humFilter.type = 'lowpass';
-    humFilter.frequency.value = 180;
-    const humGain = ctx.createGain();
-    humGain.gain.value = 0.25;
-    humOsc1.connect(humFilter);
-    humOsc2.connect(humFilter);
-    humFilter.connect(humGain);
-    humGain.connect(spaceBus);
-    humOsc1.start();
-    humOsc2.start();
-
-    const noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = buildNoiseBuffer(ctx);
-    noiseSrc.loop = true;
-    const noiseFilter = ctx.createBiquadFilter();
-    noiseFilter.type = 'bandpass';
-    noiseFilter.frequency.value = 600;
-    noiseFilter.Q.value = 4;
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0.08;
-    const noiseLfo = ctx.createOscillator();
-    noiseLfo.frequency.value = 0.2;
-    const noiseLfoGain = ctx.createGain();
-    noiseLfoGain.gain.value = 240;
-    noiseLfo.connect(noiseLfoGain);
-    noiseLfoGain.connect(noiseFilter.frequency);
-    noiseSrc.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
-    noiseGain.connect(spaceBus);
-    noiseSrc.start();
-    noiseLfo.start();
-
-    const shimmer1 = ctx.createOscillator();
-    shimmer1.type = 'sine';
-    shimmer1.frequency.value = 136.1;
-    const shimmer2 = ctx.createOscillator();
-    shimmer2.type = 'triangle';
-    shimmer2.frequency.value = 204.15;
-    const shimmerFilter = ctx.createBiquadFilter();
-    shimmerFilter.type = 'lowpass';
-    shimmerFilter.frequency.value = 720;
-    const shimmerGain = ctx.createGain();
-    shimmerGain.gain.value = 0.12;
-    shimmer1.connect(shimmerFilter);
-    shimmer2.connect(shimmerFilter);
-    shimmerFilter.connect(shimmerGain);
-    shimmerGain.connect(spaceBus);
-    shimmer1.start();
-    shimmer2.start();
-
-    spaceNodes = {
-      humOsc1,
-      humOsc2,
-      humGain,
-      noiseFilter,
-      noiseGain,
-      noiseLfo,
-      noiseLfoGain,
-      shimmer1,
-      shimmer2,
-      shimmerGain,
-    };
-
-    applyRouting(0.05);
-    return true;
-  }
-
-  function applyRouting(rampSec = 0.3) {
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const targetMaster = state.muted || document.hidden ? 0 : state.masterVolume;
-    masterGain.gain.cancelScheduledValues(now);
-    masterGain.gain.setTargetAtTime(targetMaster, now, rampSec / 3);
-
-    const isSolar = state.contextModule === 'solarsystem';
-    const targetAmb = !state.ambienceEnabled || state.ducked ? 0 : isSolar ? 0.14 : 1.0;
-    const targetSpace = isSolar ? 0.9 : 0;
-
-    ambienceBus.gain.cancelScheduledValues(now);
-    ambienceBus.gain.setTargetAtTime(targetAmb, now, 0.25);
-
-    spaceBus.gain.cancelScheduledValues(now);
-    spaceBus.gain.setTargetAtTime(targetSpace, now, 0.25);
-
-    updateSolarNodes(now);
-  }
-
-  function updateSolarNodes(now) {
-    if (!spaceNodes || state.contextModule !== 'solarsystem') return;
-    const t = 0.3;
-    const { mode, bodyId, obsWorld } = state.solar;
-
-    if (mode === 'sky') {
-      const airless = obsWorld === 'Moon' || obsWorld === 'Europa';
-      spaceNodes.humOsc1.frequency.setTargetAtTime(46, now, t);
-      spaceNodes.humOsc2.frequency.setTargetAtTime(69, now, t);
-      spaceNodes.humGain.gain.setTargetAtTime(airless ? 0.06 : 0.12, now, t);
-      spaceNodes.noiseFilter.type = 'lowpass';
-      spaceNodes.noiseFilter.frequency.setTargetAtTime(airless ? 120 : 320, now, t);
-      spaceNodes.noiseFilter.Q.setTargetAtTime(0.8, now, t);
-      spaceNodes.noiseLfo.frequency.setTargetAtTime(0.12, now, t);
-      spaceNodes.noiseLfoGain.gain.setTargetAtTime(airless ? 15 : 95, now, t);
-      spaceNodes.noiseGain.gain.setTargetAtTime(airless ? 0.01 : 0.18, now, t);
-      spaceNodes.shimmer1.frequency.setTargetAtTime(216, now, t);
-      spaceNodes.shimmer2.frequency.setTargetAtTime(324, now, t);
-      spaceNodes.shimmerGain.gain.setTargetAtTime(airless ? 0.03 : 0.13, now, t);
-      return;
-    }
-
-    if (bodyId === 'Sun') {
-      spaceNodes.humOsc1.frequency.setTargetAtTime(44, now, t);
-      spaceNodes.humOsc2.frequency.setTargetAtTime(66, now, t);
-      spaceNodes.humGain.gain.setTargetAtTime(0.42, now, t);
-      spaceNodes.noiseFilter.type = 'lowpass';
-      spaceNodes.noiseFilter.frequency.setTargetAtTime(86, now, t);
-      spaceNodes.noiseFilter.Q.setTargetAtTime(1.4, now, t);
-      spaceNodes.noiseLfo.frequency.setTargetAtTime(0.16, now, t);
-      spaceNodes.noiseLfoGain.gain.setTargetAtTime(26, now, t);
-      spaceNodes.noiseGain.gain.setTargetAtTime(0.32, now, t);
-      spaceNodes.shimmer1.frequency.setTargetAtTime(108, now, t);
-      spaceNodes.shimmer2.frequency.setTargetAtTime(162, now, t);
-      spaceNodes.shimmerGain.gain.setTargetAtTime(0.06, now, t);
-      return;
-    }
-
-    const giant = GAS_GIANTS[bodyId];
-    if (giant) {
-      spaceNodes.humOsc1.frequency.setTargetAtTime(52, now, t);
-      spaceNodes.humOsc2.frequency.setTargetAtTime(78, now, t);
-      spaceNodes.humGain.gain.setTargetAtTime(giant.hum, now, t);
-      spaceNodes.noiseFilter.type = 'bandpass';
-      spaceNodes.noiseFilter.frequency.setTargetAtTime(giant.band, now, t);
-      spaceNodes.noiseFilter.Q.setTargetAtTime(giant.q, now, t);
-      spaceNodes.noiseLfo.frequency.setTargetAtTime(giant.rate, now, t);
-      spaceNodes.noiseLfoGain.gain.setTargetAtTime(giant.sweep, now, t);
-      spaceNodes.noiseGain.gain.setTargetAtTime(0.24, now, t);
-      spaceNodes.shimmer1.frequency.setTargetAtTime(giant.f1, now, t);
-      spaceNodes.shimmer2.frequency.setTargetAtTime(giant.f2, now, t);
-      spaceNodes.shimmerGain.gain.setTargetAtTime(0.18, now, t);
-      return;
-    }
-
-    const baseF = PLANET_FREQS[bodyId] || 136.1;
-    spaceNodes.humOsc1.frequency.setTargetAtTime(baseF * 0.5, now, t);
-    spaceNodes.humOsc2.frequency.setTargetAtTime(baseF * 0.75, now, t);
-    spaceNodes.humGain.gain.setTargetAtTime(0.2, now, t);
-    spaceNodes.noiseFilter.type = 'bandpass';
-    spaceNodes.noiseFilter.frequency.setTargetAtTime(420, now, t);
-    spaceNodes.noiseFilter.Q.setTargetAtTime(2.0, now, t);
-    spaceNodes.noiseLfo.frequency.setTargetAtTime(0.08, now, t);
-    spaceNodes.noiseLfoGain.gain.setTargetAtTime(80, now, t);
-    spaceNodes.noiseGain.gain.setTargetAtTime(0.03, now, t);
-    spaceNodes.shimmer1.frequency.setTargetAtTime(baseF, now, t);
-    spaceNodes.shimmer2.frequency.setTargetAtTime(baseF * 1.5, now, t);
-    spaceNodes.shimmerGain.gain.setTargetAtTime(0.19, now, t);
-  }
-
-  function playClick(freq = 864) {
-    if (state.muted || !state.sfxEnabled || !ctx || document.hidden) return;
-    if (ctx.state === 'suspended') return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(freq * 1.35, now + 0.045);
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.06, now + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
-    osc.connect(g);
-    g.connect(sfxBus);
-    osc.start(now);
-    osc.stop(now + 0.07);
-  }
-
-  function updateUI() {
-    if (!ui.pill) return;
-    ui.pill.classList.toggle('active', !state.muted);
-    ui.pill.setAttribute('aria-pressed', String(!state.muted));
-    if (ui.label) ui.label.textContent = state.muted ? 'Sound Off' : 'Sound On';
-    if (ui.iconOn && ui.iconOff) {
-      ui.iconOn.classList.toggle('hidden', state.muted);
-      ui.iconOff.classList.toggle('hidden', !state.muted);
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.06;
+      b6 = white * 0.115926;
     }
   }
-
-  function toggleMute() {
-    if (state.muted) {
-      if (!ensureContext()) return;
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
-      }
-      state.muted = false;
-      applyRouting(0.3);
-      playClick(1080);
-    } else {
-      state.muted = true;
-      applyRouting(0.3);
-    }
-    updateUI();
-  }
-
-  function mountUI() {
-    const pill = document.getElementById('audio-pill');
-    const gear = document.getElementById('audio-gear');
-    const pop = document.getElementById('audio-popover');
-    const wrap = document.getElementById('audio-wrap');
-    const vol = document.getElementById('audio-vol');
-    const amb = document.getElementById('audio-ambience');
-    const sfx = document.getElementById('audio-sfx');
-    if (!pill || !wrap) return;
-
-    ui = {
-      pill,
-      gear,
-      pop,
-      wrap,
-      label: document.getElementById('audio-pill-label'),
-      iconOn: document.getElementById('audio-icon-on'),
-      iconOff: document.getElementById('audio-icon-off'),
-    };
-
-    pill.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleMute();
-    });
-
-    if (gear && pop) {
-      gear.addEventListener('click', (e) => {
-        e.stopPropagation();
-        pop.classList.toggle('hidden');
-      });
-      document.addEventListener('click', (e) => {
-        if (!wrap.contains(e.target)) pop.classList.add('hidden');
-      });
-    }
-
-    if (vol) {
-      vol.value = Math.round(state.masterVolume * 100);
-      vol.addEventListener('input', () => {
-        state.masterVolume = Math.max(0, Math.min(1, parseFloat(vol.value) / 100));
-        applyRouting(0.08);
-      });
-    }
-
-    if (amb) {
-      amb.checked = state.ambienceEnabled;
-      amb.addEventListener('change', () => {
-        state.ambienceEnabled = amb.checked;
-        applyRouting(0.2);
-      });
-    }
-
-    if (sfx) {
-      sfx.checked = state.sfxEnabled;
-      sfx.addEventListener('change', () => {
-        state.sfxEnabled = sfx.checked;
-      });
-    }
-
-    document.addEventListener('click', (e) => {
-      if (state.muted || !state.sfxEnabled) return;
-      const target = e.target.closest('button');
-      if (!target || target.id === 'audio-pill' || target.id === 'audio-gear') return;
-      if (target.classList.contains('module-item')) playClick(1080);
-      else if (target.classList.contains('ss-view-btn') || target.classList.contains('chip-btn')) playClick(920);
-      else playClick(780);
-    }, true);
-
-    document.addEventListener('visibilitychange', () => {
-      if (!ctx) return;
-      applyRouting(document.hidden ? 0.15 : 0.3);
-    });
-
-    updateUI();
-  }
-
-  mountUI();
-
-  return {
-    setContext(moduleName) {
-      state.contextModule = moduleName || 'mandelbrot';
-      applyRouting(0.3);
-    },
-    duckGlobal(shouldDuck) {
-      state.ducked = Boolean(shouldDuck);
-      applyRouting(0.25);
-    },
-    setSolarState(next) {
-      if (next && typeof next === 'object') {
-        Object.assign(state.solar, next);
-        applyRouting(0.25);
-      }
-    },
-    playClick,
-    toggleMute,
-    isMuted: () => state.muted,
-  };
+  return buf;
 }
 
-window.MabelAudio = createAudioEngine();
+class MabelAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.ambientGain = null;
+    this.duckGain = null;
+    this.dryGain = null;
+    this.wetGain = null;
+    this.convolver = null;
+    this.padFilter = null;
+    this.padLfo = null;
+    this.warmthSource = null;
+    this.warmthGain = null;
+    this.playing = false;
+    this.muted = false;
+    this.volume = 0.55;
+    this.mode = 'snowfall';
+    this.warmthEnabled = true;
+    this.chordIndex = 0;
+    this.chordTimer = 0;
+    this.melodyTimer = 0;
+    this.activeVoices = [];
+    this.listeners = new Set();
+    this.ui = null;
+  }
+
+  ensureContext() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this.ctx = new AC();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+
+      this.duckGain = this.ctx.createGain();
+      this.duckGain.gain.value = 1.0;
+
+      this.ambientGain = this.ctx.createGain();
+      this.ambientGain.gain.value = 0.0;
+
+      this.dryGain = this.ctx.createGain();
+      this.dryGain.gain.value = 0.42;
+
+      this.wetGain = this.ctx.createGain();
+      this.wetGain.gain.value = 0.78;
+
+      this.convolver = this.ctx.createConvolver();
+      this.convolver.buffer = createReverbIR(this.ctx, 4.2, 2.5);
+
+      this.padFilter = this.ctx.createBiquadFilter();
+      this.padFilter.type = 'lowpass';
+      this.padFilter.frequency.value = 560;
+      this.padFilter.Q.value = 1.1;
+
+      this.padLfo = this.ctx.createOscillator();
+      this.padLfo.type = 'sine';
+      this.padLfo.frequency.value = 0.085;
+      const lfoGain = this.ctx.createGain();
+      lfoGain.gain.value = 260;
+      this.padLfo.connect(lfoGain);
+      lfoGain.connect(this.padFilter.frequency);
+      this.padLfo.start();
+
+      this.padFilter.connect(this.ambientGain);
+      this.ambientGain.connect(this.duckGain);
+      this.duckGain.connect(this.dryGain);
+      this.duckGain.connect(this.convolver);
+      this.convolver.connect(this.wetGain);
+      this.dryGain.connect(this.masterGain);
+      this.wetGain.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+
+      this.warmthGain = this.ctx.createGain();
+      this.warmthGain.gain.value = 0;
+      const wHp = this.ctx.createBiquadFilter();
+      wHp.type = 'highpass';
+      wHp.frequency.value = 180;
+      const wLp = this.ctx.createBiquadFilter();
+      wLp.type = 'lowpass';
+      wLp.frequency.value = 1050;
+      this.warmthSource = this.ctx.createBufferSource();
+      this.warmthSource.buffer = createPinkNoiseBuffer(this.ctx, 4);
+      this.warmthSource.loop = true;
+      this.warmthSource.connect(wHp);
+      wHp.connect(wLp);
+      wLp.connect(this.warmthGain);
+      this.warmthGain.connect(this.duckGain);
+      this.warmthSource.start();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  getContext() {
+    return this.ensureContext();
+  }
+
+  getMasterBus() {
+    const ctx = this.ensureContext();
+    if (!ctx) return null;
+    return this.masterGain;
+  }
+
+  getReverbBus() {
+    const ctx = this.ensureContext();
+    if (!ctx) return null;
+    return this.convolver;
+  }
+
+  isPlaying() {
+    return this.playing && this.mode !== 'silent';
+  }
+
+  onStateChange(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  notify() {
+    for (const fn of this.listeners) fn(this);
+    this.syncUI();
+  }
+
+  triggerChord() {
+    if (!this.ctx || !this.playing || this.mode === 'silent') return;
+    const bank = this.mode === 'cosmos' ? CHORDS_COSMOS : CHORDS_SNOWFALL;
+    const chord = bank[this.chordIndex % bank.length];
+    this.chordIndex = (this.chordIndex + 1) % bank.length;
+    const now = this.ctx.currentTime;
+    const dur = 6.2;
+
+    const allFreqs = [chord.root, ...chord.notes];
+    allFreqs.forEach((freq, idx) => {
+      const voiceGain = this.ctx.createGain();
+      voiceGain.gain.setValueAtTime(0.0001, now);
+      const peak = idx === 0 ? 0.08 : 0.048;
+      voiceGain.gain.linearRampToValueAtTime(peak, now + 1.8);
+      voiceGain.gain.setValueAtTime(peak * 0.85, now + dur - 2.6);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + dur + 1.4);
+
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = idx === 0 ? 0 : ((idx % 2 === 0 ? 1 : -1) * (0.25 + idx * 0.1));
+
+      const o1 = this.ctx.createOscillator();
+      o1.type = idx === 0 ? 'triangle' : 'sawtooth';
+      o1.frequency.value = freq;
+      o1.detune.value = -6;
+
+      const o2 = this.ctx.createOscillator();
+      o2.type = 'triangle';
+      o2.frequency.value = freq;
+      o2.detune.value = 6;
+
+      o1.connect(voiceGain);
+      o2.connect(voiceGain);
+      voiceGain.connect(panner);
+      panner.connect(this.padFilter);
+
+      o1.start(now);
+      o2.start(now);
+      o1.stop(now + dur + 1.5);
+      o2.stop(now + dur + 1.5);
+      this.activeVoices.push(o1, o2);
+    });
+    if (this.activeVoices.length > 40) {
+      this.activeVoices.splice(0, this.activeVoices.length - 24);
+    }
+  }
+
+  triggerFeltBell() {
+    if (!this.ctx || !this.playing || this.mode === 'silent') return;
+    const bank = this.mode === 'cosmos' ? CHORDS_COSMOS : CHORDS_SNOWFALL;
+    const prevIdx = (this.chordIndex - 1 + bank.length) % bank.length;
+    const chord = bank[prevIdx];
+    const freq = chord.melody[Math.floor(Math.random() * chord.melody.length)];
+    const now = this.ctx.currentTime;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1750, now);
+    filter.frequency.exponentialRampToValueAtTime(480, now + 2.8);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.065, now + 0.025);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 3.6);
+
+    const panner = this.ctx.createStereoPanner();
+    panner.pan.value = (Math.random() * 2 - 1) * 0.55;
+
+    const o1 = this.ctx.createOscillator();
+    o1.type = 'sine';
+    o1.frequency.value = freq;
+
+    const o2 = this.ctx.createOscillator();
+    o2.type = 'triangle';
+    o2.frequency.value = freq * 2;
+    const h2 = this.ctx.createGain();
+    h2.gain.value = 0.16;
+
+    o1.connect(filter);
+    o2.connect(h2);
+    h2.connect(filter);
+    filter.connect(env);
+    env.connect(panner);
+    panner.connect(this.ambientGain);
+
+    o1.start(now);
+    o2.start(now);
+    o1.stop(now + 3.8);
+    o2.stop(now + 3.8);
+  }
+
+  scheduleLoops() {
+    this.stopLoops();
+    if (!this.playing || this.mode === 'silent') return;
+    this.triggerChord();
+    this.chordTimer = window.setInterval(() => this.triggerChord(), 5600);
+    this.melodyTimer = window.setInterval(() => {
+      if (Math.random() < 0.78) this.triggerFeltBell();
+    }, 2400);
+  }
+
+  stopLoops() {
+    if (this.chordTimer) {
+      clearInterval(this.chordTimer);
+      this.chordTimer = 0;
+    }
+    if (this.melodyTimer) {
+      clearInterval(this.melodyTimer);
+      this.melodyTimer = 0;
+    }
+  }
+
+  play() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.playing = true;
+    if (this.mode === 'silent') this.mode = 'snowfall';
+    const now = ctx.currentTime;
+    this.padFilter.frequency.setTargetAtTime(this.mode === 'cosmos' ? 360 : 580, now, 0.4);
+    this.ambientGain.gain.setTargetAtTime(0.85, now, 0.5);
+    this.warmthGain.gain.setTargetAtTime(this.warmthEnabled ? 0.032 : 0, now, 0.4);
+    this.scheduleLoops();
+    this.notify();
+  }
+
+  pause() {
+    this.playing = false;
+    this.stopLoops();
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      this.ambientGain.gain.setTargetAtTime(0.0, now, 0.3);
+      this.warmthGain.gain.setTargetAtTime(0.0, now, 0.3);
+    }
+    this.notify();
+  }
+
+  toggle() {
+    if (this.playing) this.pause();
+    else this.play();
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    if (mode === 'silent') {
+      this.pause();
+      return;
+    }
+    if (this.playing && this.ctx) {
+      this.padFilter.frequency.setTargetAtTime(mode === 'cosmos' ? 360 : 580, this.ctx.currentTime, 0.4);
+      this.scheduleLoops();
+    }
+    this.notify();
+  }
+
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.08);
+    }
+    this.syncUI();
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.08);
+    }
+    this.notify();
+  }
+
+  toggleWarmth() {
+    this.warmthEnabled = !this.warmthEnabled;
+    if (this.ctx && this.warmthGain) {
+      const target = this.playing && this.warmthEnabled && this.mode !== 'silent' ? 0.032 : 0;
+      this.warmthGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.3);
+    }
+    this.syncUI();
+  }
+
+  duck(level = 0.15, durationSec = 0.8) {
+    if (!this.ctx || !this.duckGain) return;
+    this.duckGain.gain.setTargetAtTime(Math.max(0, Math.min(1, level)), this.ctx.currentTime, durationSec * 0.33);
+  }
+
+  unduck(durationSec = 1.0) {
+    if (!this.ctx || !this.duckGain) return;
+    this.duckGain.gain.setTargetAtTime(1.0, this.ctx.currentTime, durationSec * 0.33);
+  }
+
+  pauseAmbient(durationSec = 0.6) {
+    if (this.ctx && this.duckGain) {
+      this.duckGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, durationSec * 0.25);
+    }
+    window.setTimeout(() => {
+      this.pause();
+      if (this.ctx && this.duckGain) this.duckGain.gain.value = 1.0;
+    }, Math.round(durationSec * 1000));
+  }
+
+  syncUI() {
+    if (!this.ui) return;
+    const { pill, playBtn, muteBtn, volSlider, modeSelect, warmthBtn } = this.ui;
+    if (pill) pill.classList.toggle('active', this.playing);
+    if (playBtn) {
+      playBtn.setAttribute('aria-pressed', this.playing ? 'true' : 'false');
+      playBtn.innerHTML = this.playing
+        ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>'
+        : '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>';
+    }
+    if (muteBtn) {
+      muteBtn.classList.toggle('muted', this.muted);
+      muteBtn.innerHTML = this.muted
+        ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+        : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
+    }
+    if (volSlider) volSlider.value = String(this.volume);
+    if (modeSelect) modeSelect.value = this.mode;
+    if (warmthBtn) warmthBtn.classList.toggle('active', this.warmthEnabled);
+  }
+
+  mountUI() {
+    if (document.getElementById('audio-pill')) return;
+    const moduleBar = document.getElementById('module-bar');
+    if (!moduleBar) return;
+
+    const pill = document.createElement('div');
+    pill.id = 'audio-pill';
+    pill.className = 'audio-pill';
+    pill.innerHTML = `
+      <button id="audio-play-btn" class="audio-icon-btn" title="Play / Pause Ambient Audio" aria-pressed="false"></button>
+      <button id="audio-mute-btn" class="audio-icon-btn" title="Mute / Unmute"></button>
+      <input id="audio-vol" class="audio-vol" type="range" min="0" max="1" step="0.02" value="${this.volume}" title="Master Volume" />
+      <select id="audio-mode" class="audio-select" title="Atmosphere">
+        <option value="snowfall">Snowfall Ambient</option>
+        <option value="cosmos">Deep Cosmos</option>
+        <option value="silent">Silent</option>
+      </select>
+      <button id="audio-warmth-btn" class="audio-warmth-btn active" title="Toggle Tape & Rain Warmth">&#9679;</button>
+    `;
+    moduleBar.appendChild(pill);
+
+    this.ui = {
+      pill,
+      playBtn: document.getElementById('audio-play-btn'),
+      muteBtn: document.getElementById('audio-mute-btn'),
+      volSlider: document.getElementById('audio-vol'),
+      modeSelect: document.getElementById('audio-mode'),
+      warmthBtn: document.getElementById('audio-warmth-btn'),
+    };
+
+    this.ui.playBtn.addEventListener('click', () => this.toggle());
+    this.ui.muteBtn.addEventListener('click', () => this.toggleMute());
+    this.ui.volSlider.addEventListener('input', (e) => this.setVolume(parseFloat(e.target.value)));
+    this.ui.modeSelect.addEventListener('change', (e) => this.setMode(e.target.value));
+    this.ui.warmthBtn.addEventListener('click', () => this.toggleWarmth());
+    this.syncUI();
+  }
+}
+
+const audioEngine = new MabelAudioEngine();
+window.MabelAudio = audioEngine;
+
+export function initAudioUI() {
+  audioEngine.mountUI();
+  return audioEngine;
+}

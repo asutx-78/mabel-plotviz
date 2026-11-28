@@ -1,5 +1,6 @@
 import { buildStarCatalog, bvToRgb, CONSTELLATION_LINES, CONSTELLATIONS_88 } from './skydata.js';
 import { PLANET_DOSSIERS } from './planetdata.js';
+import { createCosmicAudio } from './cosmicaudio.js';
 
 const STAR_CATALOG = buildStarCatalog(1550);
 
@@ -268,10 +269,14 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     nightVision: false,
     dictBodyId: 'Earth',
     selectedSkyObj: null,
+    cosmicAudio: true,
+    cosmicVolume: 0.45,
   };
 
   let skyTargets = [];
   const nasaCache = new Map();
+  const cosmicAudio = createCosmicAudio();
+  let unsubAudio = null;
 
   let active = false;
   let rafId = 0;
@@ -659,6 +664,24 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     if (composer) {
       composer.render();
       canvas.dataset.ready = '1';
+    }
+    if (camera) {
+      let nearestId = state.selectedId;
+      let nearestRatio = Infinity;
+      for (const [id, entry] of bodyMeshes.entries()) {
+        const rScale = state.logScale ? entry.data.radiusOrrery : entry.data.radiusTrue;
+        const d = camera.position.distanceTo(entry.group.position);
+        const ratio = d / Math.max(0.1, rScale);
+        if (ratio < 8.5 && ratio < nearestRatio) {
+          nearestRatio = ratio;
+          nearestId = id;
+        }
+      }
+      if (nearestRatio === Infinity && state.selectedId === 'Sun' && camera.position.length() > 75) {
+        cosmicAudio.setTargetBody('space');
+      } else {
+        cosmicAudio.setTargetBody(nearestId);
+      }
     }
     updateLabels();
   }
@@ -1197,7 +1220,6 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
 
   function renderDictionary(bodyId) {
     state.dictBodyId = bodyId;
-    syncSolarAudio();
     const d = PLANET_DOSSIERS[bodyId] || PLANET_DOSSIERS.Earth;
     if (!els.dictOverlay) return;
     const keys = Object.keys(PLANET_DOSSIERS);
@@ -1320,6 +1342,20 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
             <input type="range" id="ss-sl-exp" min="0.3" max="2.5" step="0.05" value="${state.exposure}" />
           </div>
         </section>
+        <section class="section">
+          <div class="section-title">Cosmic &amp; Planetary Audio</div>
+          <label class="toggle-row" style="margin-top:0;">
+            <input type="checkbox" id="ss-cosmic-audio" ${state.cosmicAudio ? 'checked' : ''} />
+            <span>Planetary Radio &amp; Space Drones</span>
+          </label>
+          <div class="param-row">
+            <div class="param-header">
+              <label>Cosmic Volume</label>
+              <input type="number" id="ss-in-cvol" class="num-input" step="0.05" value="${state.cosmicVolume}" />
+            </div>
+            <input type="range" id="ss-sl-cvol" min="0" max="1.0" step="0.02" value="${state.cosmicVolume}" />
+          </div>
+        </section>
       `;
 
       panelBody.querySelectorAll('[data-ssbody]').forEach((btn) => {
@@ -1358,6 +1394,24 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
       const inExp = document.getElementById('ss-in-exp');
       slExp.addEventListener('input', () => { state.exposure = parseFloat(slExp.value); inExp.value = state.exposure; });
       inExp.addEventListener('input', () => { const v = parseFloat(inExp.value); if (Number.isFinite(v)) state.exposure = Math.max(0.1, v); });
+      document.getElementById('ss-cosmic-audio').addEventListener('change', (e) => {
+        state.cosmicAudio = e.target.checked;
+        cosmicAudio.setEnabled(state.cosmicAudio);
+      });
+      const slCvol = document.getElementById('ss-sl-cvol');
+      const inCvol = document.getElementById('ss-in-cvol');
+      slCvol.addEventListener('input', () => {
+        state.cosmicVolume = parseFloat(slCvol.value);
+        inCvol.value = state.cosmicVolume;
+        cosmicAudio.setVolume(state.cosmicVolume);
+      });
+      inCvol.addEventListener('input', () => {
+        const v = parseFloat(inCvol.value);
+        if (Number.isFinite(v)) {
+          state.cosmicVolume = Math.max(0, Math.min(1.5, v));
+          cosmicAudio.setVolume(state.cosmicVolume);
+        }
+      });
       return;
     }
 
@@ -1416,7 +1470,6 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
       panelBody.querySelectorAll('[data-obsworld]').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.obsWorld = btn.dataset.obsworld;
-          syncSolarAudio();
           panelBody.querySelectorAll('[data-obsworld]').forEach((b) => b.classList.toggle('active', b.dataset.obsworld === state.obsWorld));
         });
       });
@@ -1502,7 +1555,6 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     }
     if (mode === 'dict') renderDictionary(state.dictBodyId);
     renderPanelForMode();
-    syncSolarAudio();
   }
 
   function updateHUD(fps) {
@@ -1560,19 +1612,10 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     rafId = requestAnimationFrame(frame);
   }
 
-  function syncSolarAudio() {
-    if (window.MabelAudio && typeof window.MabelAudio.setSolarState === 'function') {
-      window.MabelAudio.setSolarState({
-        mode: state.viewMode,
-        bodyId: state.viewMode === 'dict' ? state.dictBodyId : state.selectedId,
-        obsWorld: state.obsWorld,
-      });
-    }
-  }
-
   function focusBody(id) {
     state.selectedId = id;
-    syncSolarAudio();
+    cosmicAudio.setTargetBody(id);
+    cosmicAudio.playChime(id);
     const entry = bodyMeshes.get(id);
     if (entry && camera && controls) {
       const p = entry.group.position;
@@ -1834,6 +1877,10 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
 
     initThree();
     switchViewMode(state.viewMode);
+    if (window.MabelAudio && typeof window.MabelAudio.onStateChange === 'function') {
+      unsubAudio = window.MabelAudio.onStateChange(() => cosmicAudio.syncWithGlobal());
+      cosmicAudio.syncWithGlobal();
+    }
     updateHUD(currentFps);
     lastTime = performance.now();
     rafId = requestAnimationFrame(frame);
@@ -1841,6 +1888,11 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
 
   function unmount() {
     active = false;
+    if (unsubAudio) {
+      unsubAudio();
+      unsubAudio = null;
+    }
+    cosmicAudio.dispose();
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;

@@ -1,3 +1,4 @@
+import { initAudioUI } from './audio.js';
 import { createMandelbrotModule } from './modules/mandelbrot.js';
 import { createFourierModule } from './modules/fourier.js';
 import { createCollatzModule } from './modules/collatz.js';
@@ -41,6 +42,8 @@ const moduleMenu = document.getElementById('module-menu');
 const moduleSearch = document.getElementById('module-search');
 const moduleListEl = document.getElementById('module-list');
 const btnZen = document.getElementById('btn-zen');
+
+initAudioUI();
 
 const registry = [
   { id: 'mandelbrot', name: 'Mandelbrot', mod: createMandelbrotModule({ canvas: glCanvas, panelBody, hud }) },
@@ -109,9 +112,6 @@ function switchModule(id) {
   activeEntry = entry;
   panelTitle.textContent = entry.mod.title;
   modulePillName.textContent = entry.name;
-  if (window.MabelAudio && typeof window.MabelAudio.setContext === 'function') {
-    window.MabelAudio.setContext(entry.id);
-  }
   entry.mod.mount();
   if (menuOpen) renderModuleList();
 }

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/api/orbit", "destination": "/api/orbit" },
+    { "source": "/", "destination": "/index.html" }
+  ]
+}

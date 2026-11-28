@@ -1,0 +1,103 @@
+import { chromium } from 'playwright-core';
+
+const URL = 'http://localhost:8080';
+const errors = [];
+
+const browser = await chromium.launch({
+    channel: 'msedge',
+    headless: true,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist']
+});
+
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+
+page.on('console', msg => {
+    if (msg.type() === 'error') errors.push(`CONSOLE: ${msg.text()}`);
+});
+page.on('pageerror', err => {
+    errors.push(`PAGEERROR: ${err.message}`);
+});
+page.on('response', res => {
+    if (res.status() >= 400) errors.push(`HTTP ${res.status()}: ${res.url()}`);
+});
+
+try {
+    await page.goto(URL, { waitUntil: 'networkidle', timeout: 15000 });
+    await page.waitForTimeout(1000);
+
+    const canvasInfo = await page.evaluate(() => {
+        const c = document.querySelector('#gl-canvas');
+        if (!c) return null;
+        const rect = c.getBoundingClientRect();
+        return { width: c.width, height: c.height, rectW: rect.width, rectH: rect.height };
+    });
+
+    if (!canvasInfo || canvasInfo.width === 0 || canvasInfo.height === 0) {
+        errors.push('CANVAS: Missing or zero-sized canvas');
+    }
+
+    const shot = await page.screenshot({ path: 'verify-shot.png' });
+    if (shot.length < 15000) {
+        errors.push(`RENDER: Screenshot looks blank/solid (${shot.length} bytes)`);
+    }
+
+    const beforeText = await page.locator('body').innerText();
+    await page.locator('button[data-preset="seahorse"]').click({ force: true });
+    await page.waitForTimeout(500);
+    const afterText = await page.locator('body').innerText();
+
+    await page.locator('button[data-module="fourier"]').click({ force: true });
+    await page.waitForTimeout(800);
+
+    const fourierCanvasInfo = await page.evaluate(() => {
+        const c = document.querySelector('#fourier-canvas');
+        if (!c) return null;
+        const rect = c.getBoundingClientRect();
+        return { width: c.width, height: c.height, rectW: rect.width, rectH: rect.height };
+    });
+
+    if (!fourierCanvasInfo || fourierCanvasInfo.width === 0 || fourierCanvasInfo.height === 0) {
+        errors.push('FOURIER: Missing or zero-sized fourier canvas');
+    }
+
+    const fourierShot = await page.screenshot({ path: 'verify-fourier.png' });
+    if (fourierShot.length < 20000) {
+        errors.push(`RENDER: Fourier screenshot looks blank/solid (${fourierShot.length} bytes)`);
+    }
+
+    await page.locator('button[data-module="collatz"]').click({ force: true });
+    await page.waitForTimeout(600);
+
+    const collatzCanvasInfo = await page.evaluate(() => {
+        const c = document.querySelector('#collatz-canvas');
+        if (!c) return null;
+        const rect = c.getBoundingClientRect();
+        return { width: c.width, height: c.height, rectW: rect.width, rectH: rect.height };
+    });
+
+    if (!collatzCanvasInfo || collatzCanvasInfo.width === 0 || collatzCanvasInfo.height === 0) {
+        errors.push('COLLATZ: Missing or zero-sized collatz canvas');
+    }
+
+    const collatzShot = await page.screenshot({ path: 'verify-collatz.png' });
+    if (collatzShot.length < 20000) {
+        errors.push(`RENDER: Collatz screenshot looks blank/solid (${collatzShot.length} bytes)`);
+    }
+
+    console.log('Canvas:', JSON.stringify(canvasInfo));
+    console.log('Screenshot bytes:', shot.length);
+    console.log('Fourier canvas:', JSON.stringify(fourierCanvasInfo));
+    console.log('Fourier screenshot bytes:', fourierShot.length);
+    console.log('Collatz canvas:', JSON.stringify(collatzCanvasInfo));
+    console.log('Collatz screenshot bytes:', collatzShot.length);
+    console.log('UI updated after click:', beforeText !== afterText);
+
+    if (errors.length > 0) {
+        console.error('FAILED:\n' + errors.join('\n'));
+        process.exitCode = 1;
+    } else {
+        console.log('PASSED: Zero errors and all 3 modules rendered.');
+    }
+} finally {
+    await browser.close();
+}

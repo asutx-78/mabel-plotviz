@@ -1,0 +1,5 @@
+node_modules/
+verify-*.png
+fractal-*.png
+.vercel/
+*.exe

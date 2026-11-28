@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mabel PlotViz</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23e8b84b'/></svg>" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="fourier-canvas" class="hidden"></canvas>
+    <canvas id="collatz-canvas" class="hidden"></canvas>
+  </div>
+
+  <nav id="module-dock" class="module-dock">
+    <button class="dock-btn active" data-module="mandelbrot">Mandelbrot</button>
+    <button class="dock-btn" data-module="fourier">Fourier</button>
+    <button class="dock-btn" data-module="collatz">Collatz</button>
+    <button class="dock-btn dock-add" title="More visualizers coming soon" disabled>+</button>
+  </nav>
+
+  <aside id="control-panel" class="glass-panel">
+    <div class="panel-header">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span id="panel-title" class="brand-title">FRACTAL LAB</span>
+      </div>
+      <div class="header-actions">
+        <button id="btn-shot" class="icon-btn" title="Save PNG Screenshot">PNG</button>
+        <button id="btn-reset" class="icon-btn" title="Reset View (R)">Reset</button>
+        <button id="btn-collapse" class="icon-btn" title="Toggle Panel">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="panel-body" class="panel-body"></div>
+  </aside>
+
+  <div id="hud" class="hud"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

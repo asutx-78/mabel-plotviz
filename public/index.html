@@ -42,6 +42,37 @@
       </svg>
     </button>
 
+    <div id="audio-wrap" class="audio-wrap">
+      <button id="audio-pill" class="audio-pill" title="Toggle Sound" aria-pressed="false">
+        <svg id="audio-icon-off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+        <svg id="audio-icon-on" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <span id="audio-pill-label">Sound Off</span>
+      </button>
+      <button id="audio-gear" class="audio-gear" title="Audio Settings">&#9662;</button>
+      <div id="audio-popover" class="audio-popover hidden">
+        <div class="audio-pop-row">
+          <span>Master Volume</span>
+          <input id="audio-vol" type="range" min="0" max="100" step="1" value="55" />
+        </div>
+        <label class="toggle-row" style="margin-top:6px;">
+          <input type="checkbox" id="audio-ambience" checked />
+          <span>Site Ambience</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="audio-sfx" checked />
+          <span>UI Micro-Sounds</span>
+        </label>
+      </div>
+    </div>
+
     <div id="module-menu" class="module-menu hidden">
       <input id="module-search" class="module-search" type="text" placeholder="Filter visualizers…"
         autocomplete="off" />
@@ -71,6 +102,7 @@
 
   <div id="hud" class="hud"></div>
 
+  <script type="module" src="./audio.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 

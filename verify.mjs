@@ -25,6 +25,25 @@ try {
     await page.goto(URL, { waitUntil: 'networkidle', timeout: 15000 });
     await page.waitForTimeout(1000);
 
+    const audioPillVisible = await page.locator('#audio-pill').isVisible();
+    if (!audioPillVisible) {
+        errors.push('AUDIO: #audio-pill not visible');
+    }
+    await page.locator('#audio-pill').click();
+    await page.waitForTimeout(150);
+    const audioStateOn = await page.locator('#audio-pill').getAttribute('aria-pressed');
+    if (audioStateOn !== 'true') {
+        errors.push(`AUDIO: expected aria-pressed=true after click, got ${audioStateOn}`);
+    }
+    await page.locator('#audio-gear').click();
+    const popVisible = await page.locator('#audio-popover').isVisible();
+    if (!popVisible) {
+        errors.push('AUDIO: #audio-popover did not open');
+    }
+    await page.locator('#audio-pill').click();
+    await page.waitForTimeout(100);
+    console.log('Audio pill verified:', { audioPillVisible, audioStateOn, popVisible });
+
     const canvasInfo = await page.evaluate(() => {
         const c = document.querySelector('#gl-canvas');
         if (!c) return null;

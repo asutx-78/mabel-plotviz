@@ -1197,6 +1197,7 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
 
   function renderDictionary(bodyId) {
     state.dictBodyId = bodyId;
+    syncSolarAudio();
     const d = PLANET_DOSSIERS[bodyId] || PLANET_DOSSIERS.Earth;
     if (!els.dictOverlay) return;
     const keys = Object.keys(PLANET_DOSSIERS);
@@ -1415,6 +1416,7 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
       panelBody.querySelectorAll('[data-obsworld]').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.obsWorld = btn.dataset.obsworld;
+          syncSolarAudio();
           panelBody.querySelectorAll('[data-obsworld]').forEach((b) => b.classList.toggle('active', b.dataset.obsworld === state.obsWorld));
         });
       });
@@ -1500,6 +1502,7 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     }
     if (mode === 'dict') renderDictionary(state.dictBodyId);
     renderPanelForMode();
+    syncSolarAudio();
   }
 
   function updateHUD(fps) {
@@ -1557,8 +1560,19 @@ export function createSolarSystemModule({ canvas, panelBody, hud }) {
     rafId = requestAnimationFrame(frame);
   }
 
+  function syncSolarAudio() {
+    if (window.MabelAudio && typeof window.MabelAudio.setSolarState === 'function') {
+      window.MabelAudio.setSolarState({
+        mode: state.viewMode,
+        bodyId: state.viewMode === 'dict' ? state.dictBodyId : state.selectedId,
+        obsWorld: state.obsWorld,
+      });
+    }
+  }
+
   function focusBody(id) {
     state.selectedId = id;
+    syncSolarAudio();
     const entry = bodyMeshes.get(id);
     if (entry && camera && controls) {
       const p = entry.group.position;

@@ -109,6 +109,9 @@ function switchModule(id) {
   activeEntry = entry;
   panelTitle.textContent = entry.mod.title;
   modulePillName.textContent = entry.name;
+  if (window.MabelAudio && typeof window.MabelAudio.setContext === 'function') {
+    window.MabelAudio.setContext(entry.id);
+  }
   entry.mod.mount();
   if (menuOpen) renderModuleList();
 }

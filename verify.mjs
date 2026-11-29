@@ -215,7 +215,11 @@ try {
     }, null, { timeout: 10000 });
     await page.locator('.chakra-node[data-chakra="heart"]').click({ force: true });
     await page.locator('#ch-play-btn').click({ force: true });
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(250);
+    await page.locator('.chakra-node[data-chakra="crown"]').click({ force: true });
+    await page.waitForTimeout(150);
+    await page.locator('.chakra-node[data-chakra="heart"]').click({ force: true });
+    await page.waitForTimeout(200);
     const mandalaShot = await page.screenshot({ path: 'verify-chakra.png' });
     if (mandalaShot.length < 30000) {
         errors.push(`RENDER: Chakra Mandala screenshot looks blank (${mandalaShot.length} bytes)`);

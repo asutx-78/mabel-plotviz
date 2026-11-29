@@ -96,7 +96,7 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
     df: 6,
     binaural: true,
     isochronic: false,
-    timbre: 'bowl',
+    timbre: 'sine',
     volume: 0.45,
     blendAmbient: false,
     activeChakraId: 'solar',
@@ -117,6 +117,11 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
 
   let ctx = null;
   let masterGain = null;
+  let warmFilter = null;
+  let compressor = null;
+  let breathGain = null;
+  let breathLfo = null;
+  let breathDepth = null;
   let isoGain = null;
   let isoOsc = null;
   let isoDepth = null;
@@ -130,7 +135,6 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
   let timeDataL = null;
   let timeDataR = null;
   let bellTimer = 0;
-
   let gl = null;
   let glProg = null;
   let glBuf = null;
@@ -145,6 +149,23 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
     return CHAKRAS[4];
   }
 
+  function makeWarmReverbIR(audioCtx, seconds = 2.6, decay = 2.4) {
+    const rate = audioCtx.sampleRate;
+    const len = Math.floor(rate * seconds);
+    const buf = audioCtx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const env = Math.pow(1 - i / len, decay);
+        const w = Math.random() * 2 - 1;
+        lp = lp * 0.78 + w * 0.22;
+        data[i] = lp * env;
+      }
+    }
+    return buf;
+  }
+
   function ensureAudio() {
     if (ctx) {
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -156,6 +177,39 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
 
     masterGain = ctx.createGain();
     masterGain.gain.value = 0;
+
+    warmFilter = ctx.createBiquadFilter();
+    warmFilter.type = 'lowpass';
+    warmFilter.frequency.value = 1400;
+    warmFilter.Q.value = 0.7;
+
+    compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -14;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.01;
+    compressor.release.value = 0.2;
+
+    const dryGain = ctx.createGain();
+    dryGain.gain.value = 0.78;
+
+    const wetGain = ctx.createGain();
+    wetGain.gain.value = 0.26;
+
+    const convolver = ctx.createConvolver();
+    convolver.buffer = makeWarmReverbIR(ctx, 2.6, 2.4);
+
+    breathGain = ctx.createGain();
+    breathGain.gain.value = 1.0;
+
+    breathLfo = ctx.createOscillator();
+    breathLfo.type = 'sine';
+    breathLfo.frequency.value = 0.12;
+    breathDepth = ctx.createGain();
+    breathDepth.gain.value = 0.08;
+    breathLfo.connect(breathDepth);
+    breathDepth.connect(breathGain.gain);
+    breathLfo.start();
 
     isoGain = ctx.createGain();
     isoGain.gain.value = 1;
@@ -178,10 +232,17 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
     timeDataL = new Uint8Array(analyserL.fftSize);
     timeDataR = new Uint8Array(analyserR.fftSize);
 
-    leftPan.connect(isoGain);
-    rightPan.connect(isoGain);
+    leftPan.connect(breathGain);
+    rightPan.connect(breathGain);
+    breathGain.connect(isoGain);
     isoGain.connect(masterGain);
-    masterGain.connect(analyser);
+    masterGain.connect(warmFilter);
+    warmFilter.connect(compressor);
+    compressor.connect(dryGain);
+    compressor.connect(convolver);
+    convolver.connect(wetGain);
+    dryGain.connect(analyser);
+    wetGain.connect(analyser);
     analyser.connect(splitter);
     splitter.connect(analyserL, 0);
     splitter.connect(analyserR, 1);
@@ -200,48 +261,81 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
   }
 
   function stopVoices() {
-    for (const v of activeVoices) {
-      try { if (typeof v.osc.stop === 'function') v.osc.stop(); } catch {}
-      try { v.osc.disconnect(); } catch {}
-      try { if (v.gain) v.gain.disconnect(); } catch {}
-    }
+    if (!activeVoices.length) return;
+    const old = activeVoices;
     activeVoices = [];
+    const now = ctx ? ctx.currentTime : 0;
+    for (const v of old) {
+      try {
+        if (v.gain && ctx) {
+          v.gain.gain.setTargetAtTime(0.0001, now, 0.08);
+        }
+        if (typeof v.osc.stop === 'function' && ctx) {
+          v.osc.stop(now + 0.32);
+        }
+      } catch {}
+    }
+    window.setTimeout(() => {
+      for (const v of old) {
+        try { v.osc.disconnect(); } catch {}
+        try { if (v.gain) v.gain.disconnect(); } catch {}
+        try { if (v.filter) v.filter.disconnect(); } catch {}
+      }
+    }, 360);
   }
 
   function rebuildVoices() {
     if (!ctx || !state.playing) return;
     stopVoices();
+    const now = ctx.currentTime;
     const f = Math.max(20, state.freq);
     const fR = state.binaural || state.isochronic ? f + state.df : f;
 
-    const addVoice = (freqVal, type, gainVal, panTarget) => {
+    const addVoice = (ratio, offsetHz, type, mixVal, panTarget, lpFreq = 0) => {
       const osc = ctx.createOscillator();
       osc.type = type;
-      osc.frequency.value = freqVal;
+      const base = panTarget === rightPan ? fR : f;
+      osc.frequency.value = base * ratio + offsetHz;
       const g = ctx.createGain();
-      g.gain.value = gainVal;
-      osc.connect(g);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(mixVal, now + 0.25);
+      let filter = null;
+      if (lpFreq > 0) {
+        filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = lpFreq;
+        filter.Q.value = 0.6;
+        osc.connect(filter);
+        filter.connect(g);
+      } else {
+        osc.connect(g);
+      }
       g.connect(panTarget);
-      osc.start();
-      activeVoices.push({ osc, gain: g, ratio: freqVal / f, side: panTarget === rightPan ? 'R' : 'L' });
+      osc.start(now);
+      activeVoices.push({ osc, gain: g, filter, ratio, offsetHz, side: panTarget === rightPan ? 'R' : 'L' });
     };
 
     if (state.timbre === 'sine') {
-      addVoice(f, 'sine', 0.32, leftPan);
-      addVoice(fR, 'sine', 0.32, rightPan);
+      addVoice(1.0, 0, 'sine', 0.70, leftPan);
+      addVoice(0.5, 0, 'sine', 0.25, leftPan);
+      addVoice(1.0, 0, 'sine', 0.70, rightPan);
+      addVoice(0.5, 0, 'sine', 0.25, rightPan);
     } else if (state.timbre === 'bowl') {
-      addVoice(f, 'sine', 0.24, leftPan);
-      addVoice(f * 2.756, 'sine', 0.07, leftPan);
-      addVoice(f * 5.404, 'sine', 0.025, leftPan);
-      addVoice(fR, 'sine', 0.24, rightPan);
-      addVoice(fR * 2.756, 'sine', 0.07, rightPan);
-      addVoice(fR * 1.502, 'triangle', 0.035, rightPan);
+      addVoice(1.0, 0, 'sine', 0.75, leftPan);
+      addVoice(2.0, 0, 'sine', 0.10, leftPan);
+      addVoice(2.756, 0, 'sine', 0.03, leftPan);
+      addVoice(1.0, 0.6, 'sine', 0.15, leftPan);
+      addVoice(1.0, 0, 'sine', 0.75, rightPan);
+      addVoice(2.0, 0, 'sine', 0.10, rightPan);
+      addVoice(2.756, 0, 'sine', 0.03, rightPan);
+      addVoice(1.0, 0.6, 'sine', 0.15, rightPan);
     } else {
-      addVoice(f * 0.5, 'triangle', 0.16, leftPan);
-      addVoice(f, 'sine', 0.22, leftPan);
-      addVoice(f * 1.498, 'sine', 0.09, leftPan);
-      addVoice(fR, 'sine', 0.22, rightPan);
-      addVoice(fR * 2.0, 'triangle', 0.06, rightPan);
+      addVoice(0.5, 0, 'triangle', 0.28, leftPan, 950);
+      addVoice(0.75, 0, 'sine', 0.24, leftPan);
+      addVoice(1.0, 0, 'sine', 0.36, leftPan);
+      addVoice(1.0017, 0, 'sine', 0.18, rightPan);
+      addVoice(0.5, 0, 'triangle', 0.28, rightPan, 950);
+      addVoice(0.75, 0, 'sine', 0.24, rightPan);
     }
   }
 
@@ -253,14 +347,17 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
     leftPan.pan.setTargetAtTime(state.binaural ? -1 : 0, now, 0.08);
     rightPan.pan.setTargetAtTime(state.binaural ? 1 : 0, now, 0.08);
     isoOsc.frequency.setTargetAtTime(Math.max(0.5, state.df), now, 0.08);
-    isoGain.gain.setTargetAtTime(state.isochronic ? 0.55 : 1.0, now, 0.08);
-    isoDepth.gain.setTargetAtTime(state.isochronic ? 0.45 : 0.0, now, 0.08);
+    isoGain.gain.setTargetAtTime(state.isochronic ? 0.875 : 1.0, now, 0.08);
+    isoDepth.gain.setTargetAtTime(state.isochronic ? 0.125 : 0.0, now, 0.08);
+    if (breathDepth) {
+      breathDepth.gain.setTargetAtTime(state.timbre === 'sine' ? 0.08 : 0.03, now, 0.15);
+    }
     for (const v of activeVoices) {
       const base = v.side === 'R' ? fR : f;
-      v.osc.frequency.setTargetAtTime(base * v.ratio, now, 0.08);
+      v.osc.frequency.setTargetAtTime(base * v.ratio + (v.offsetHz || 0), now, 0.08);
     }
     if (masterGain && state.playing) {
-      masterGain.gain.setTargetAtTime(state.volume, now, 0.12);
+      masterGain.gain.setTargetAtTime(Math.min(0.22, state.volume * 0.22), now, 0.12);
     }
   }
 
@@ -292,7 +389,7 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
     state.playing = true;
     rebuildVoices();
     updateAudioParams();
-    masterGain.gain.setTargetAtTime(state.volume, c.currentTime, 0.16);
+    masterGain.gain.setTargetAtTime(Math.min(0.22, state.volume * 0.22), c.currentTime, 0.16);
     if (els.playBtn) {
       els.playBtn.textContent = 'Pause Generator';
       els.playBtn.classList.add('active');
@@ -721,7 +818,7 @@ export function createChakraModule({ canvas, glCanvas, panelBody, hud }) {
       <section class="section">
         <div class="section-title">Sound Timbre &amp; Frequency</div>
         <div class="chip-grid" style="margin-bottom:8px;">
-          <button class="chip-btn ${state.timbre === 'sine' ? 'active' : ''}" data-timbre="sine">Pure Sine</button>
+          <button class="chip-btn ${state.timbre === 'sine' ? 'active' : ''}" data-timbre="sine">Warm Sine</button>
           <button class="chip-btn ${state.timbre === 'bowl' ? 'active' : ''}" data-timbre="bowl">Singing Bowl</button>
           <button class="chip-btn ${state.timbre === 'tanpura' ? 'active' : ''}" data-timbre="tanpura">Tanpura Drone</button>
         </div>
